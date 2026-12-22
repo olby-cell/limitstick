@@ -1,0 +1,169 @@
+"""HTTP: панель (только с этого компьютера), данные для стика (только локальная сеть), автопоиск."""
+import ipaddress
+import json
+import socket
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import config
+from config import DISCOVERY_PORT, PORT, log
+from source import FetchError, KeySource
+
+PAGE = Path(__file__).with_name("panel.html")
+RANGES = {"5h": 5 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
+
+
+def is_lan(ip):
+    a = ipaddress.ip_address(ip)
+    return a.is_private or a.is_loopback
+
+
+class Handler(BaseHTTPRequestHandler):
+    monitor = settings = projects = None
+    timeout = 15
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                         "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _local(self):
+        """Панель открывается только на самом компьютере. Проверка Host не пускает чужие сайты (DNS rebinding)."""
+        return ipaddress.ip_address(self.client_address[0]).is_loopback and self.headers.get("Host", "") in HOSTS
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if url.path == "/usage":
+            if not is_lan(self.client_address[0]):
+                return self._send(403, {"error": "lan"})
+            self._stick_seen(q)
+            return self._send(200, self.monitor.usage())
+        if not self._local():
+            return self._send(403, {"error": "local"})
+        if url.path == "/":
+            return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/api/state":
+            return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values})
+        if url.path == "/api/history":
+            return self._send(200, self.monitor.history.series(RANGES.get(q.get("range"), 86400)))
+        if url.path == "/api/insights":
+            return self._send(200, self.monitor.insights())
+        if url.path == "/api/projects":
+            return self._send(200, self.projects.summary())
+        self._send(404, {"error": "not_found"})
+
+    def _stick_seen(self, q):
+        if "bat" not in q:
+            return
+        def num(k, lo, hi):
+            try:
+                return max(lo, min(hi, int(q[k])))
+            except (KeyError, ValueError):
+                return None
+        self.monitor.stick = {"seen": int(time.time()), "ip": self.client_address[0], "bat": num("bat", 0, 100),
+                              "chg": q.get("chg") == "1", "rssi": num("rssi", -120, 0), "fw": q.get("fw", "")[:12],
+                              "screen": q.get("scr", "")[:12]}
+
+    def do_POST(self):
+        # X-LimitStick не может поставить обычная форма с чужого сайта
+        if not self._local() or self.headers.get("X-LimitStick") != "1":
+            return self._send(403, {"error": "local"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= size <= 10000:
+                raise ValueError
+            body = json.loads(self.rfile.read(size) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self._send(400, {"error": "bad_request"})
+        m, path = self.monitor, urlsplit(self.path).path
+        if path == "/api/settings":
+            try:
+                self.settings.update(body)
+            except ValueError as e:
+                return self._send(400, {"error": "bad_value", "field": str(e)})
+            if "source" in body:
+                m.refresh()
+            return self._send(200, self.settings.values)
+        if path == "/api/refresh":
+            m.refresh()
+            return self._send(200, {"ok": True})
+        if path == "/api/key" and not config.DEMO:
+            return self._set_key(body)
+        if path == "/api/key/delete" and not config.DEMO:
+            config.delete_key()
+            m.set_key(None)
+            m.refresh()
+            return self._send(200, {"ok": True})
+        if path == "/api/stick/ping":
+            m.ping += 1
+            return self._send(200, {"ok": True})
+        if path == "/api/stick/message":
+            text = " ".join(str(body.get("text", "")).split())[:80]
+            if not text:
+                return self._send(400, {"error": "empty"})
+            m.msg = {"id": m.msg["id"] + 1, "text": text}
+            return self._send(200, {"ok": True})
+        self._send(404, {"error": "not_found"})
+
+    def _set_key(self, body):
+        key = config.clean_key(body.get("key"))
+        if not key:
+            return self._send(400, {"error": "key_format"})
+        src = KeySource(key)
+        try:
+            src.fetch()  # сохраняем только рабочий ключ
+        except FetchError as e:
+            return self._send(400, {"error": e.code})
+        except Exception:
+            log.exception("Проверка ключа")
+            return self._send(400, {"error": "other"})
+        config.save_key(key)
+        self.monitor.key_source = src
+        self.monitor.refresh()
+        self._send(200, {"ok": True})
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = False  # иначе Windows позволит запустить две копии на одном порту
+
+
+def make_server(monitor, settings, projects):
+    Handler.monitor, Handler.settings, Handler.projects = monitor, settings, projects
+    return Server(("0.0.0.0", PORT), Handler)
+
+
+def discovery():
+    """Стик спрашивает всю сеть «LIMITSTICK?», мы отвечаем номером порта."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("0.0.0.0", DISCOVERY_PORT))
+    except OSError as e:
+        return log.error("Автопоиск не запущен: %s", e)
+    while True:
+        try:
+            data, addr = s.recvfrom(64)
+            if data.strip() == b"LIMITSTICK?" and is_lan(addr[0]):
+                s.sendto(f"LIMITSTICK:{PORT}".encode(), addr)
+                log.info("Стик ищет компьютер, ответили %s", addr[0])
+        except OSError:
+            time.sleep(0.2)
