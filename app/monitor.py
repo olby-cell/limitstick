@@ -1,0 +1,220 @@
+"""Опрос лимитов, предупреждения и данные для стика."""
+import base64
+import subprocess
+import threading
+import time
+
+import config
+from config import DATA, DEMO, log
+from history import KEEP, WINDOW, History, forecast, insights, spark
+from source import (CLAUDE_CODE_FILE, ClaudeCodeSource, DemoSource, FetchError, KeySource, demo_used, demo_week)
+
+POLL = 60          # не чаще раза в минуту
+MAX_BACKOFF = 600
+STICK_ONLINE = 90
+
+TEXT = {
+    "ru": {
+        "reset": ("Лимит обновился", "Снова доступно {left}% на 5 часов."),
+        "low": ("Осталось {left}%", "Сброс в {reset}."),
+        "forecast": ("Лимита не хватит", "При таком темпе закончится в {eta}, а сброс только в {reset}."),
+        "cookie": ("Нужен новый session key", "Откройте панель и вставьте новый ключ."),
+    },
+    "en": {
+        "reset": ("Limit is back", "{left}% available for the next 5 hours."),
+        "low": ("{left}% left", "Resets at {reset}."),
+        "forecast": ("You will run out", "At this pace it ends at {eta}, but resets only at {reset}."),
+        "cookie": ("New session key needed", "Open the dashboard and paste a new key."),
+    },
+}
+
+
+def toast(title, body):
+    t, b = (s.replace("'", "''").replace("\n", " ") for s in (title, body))
+    ps = f"""
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
+$tpl = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$x = $tpl.GetElementsByTagName('text')
+$x.Item(0).AppendChild($tpl.CreateTextNode('{t}')) > $null
+$x.Item(1).AppendChild($tpl.CreateTextNode('{b}')) > $null
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($tpl))
+"""
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand",
+                          base64.b64encode(ps.encode("utf-16-le")).decode()], creationflags=0x08000000)
+    except OSError as e:
+        log.warning("Уведомление не показано: %s", e)
+
+
+def hhmm(ts):
+    return time.strftime("%H:%M", time.localtime(ts))
+
+
+class Monitor:
+    def __init__(self, settings, notify=toast):
+        self.settings = settings
+        self.history = History(DATA / "history.db")
+        self.notify = notify
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.cur = None              # последние удачные данные
+        self.error = ("init", "")
+        self.fc = {}
+        self.key_source = None
+        self.prev = None
+        self.sent = set()            # о чём уже предупредили в этом окне
+        self.stick = {"seen": 0}
+        self.ping = 0
+        self.msg = {"id": 0, "text": ""}
+        self.listeners = []
+        self.active = None
+        if DEMO:
+            self._fill_demo()
+        else:
+            self.set_key(config.load_key())
+
+    # ---------- источник ----------
+    def set_key(self, key):
+        self.key_source = KeySource(key) if key else None
+
+    def pick_source(self):
+        if DEMO:
+            return DemoSource()
+        mode = self.settings["source"]
+        if mode == "claude_code" or (mode == "auto" and not self.key_source and CLAUDE_CODE_FILE.exists()):
+            return ClaudeCodeSource()
+        if self.key_source:
+            return self.key_source
+        raise FetchError("no_source", "источник не настроен")
+
+    def _fill_demo(self):
+        now = int(time.time())
+        if self.history.rows(now - 3600):
+            return
+        rows = []
+        for t in range(now - 21 * 86400, now, 300):
+            rows.append((t, demo_used(t), (t // 18000 + 1) * 18000, demo_week(t), (t // 604800 + 1) * 604800))
+        self.history.add_many(rows)
+
+    # ---------- опрос ----------
+    def poll_once(self):
+        try:
+            src = self.pick_source()
+            r = src.fetch()
+            now = int(time.time())
+            if not self.prev or r["ts"] != self.prev["ts"]:
+                self.history.add(r)
+            fc = forecast(self.history.rows(now - WINDOW), r, now)
+            with self.lock:
+                self.cur, self.fc, self.error, self.active = r, fc, None, src.name
+            self._alerts(r, fc)
+            self.prev = r
+            self.sent.discard("cookie")
+            log.info("5ч %.0f%%, неделя %.0f%%, источник %s", r["session_used"], r["week_used"], src.name)
+            return True
+        except FetchError as e:
+            code, msg = e.code, str(e)
+        except Exception as e:
+            log.exception("Сбой опроса")
+            code, msg = "other", type(e).__name__
+        with self.lock:
+            self.error = (code, msg)
+        if code != "no_source":
+            log.warning("Лимиты не получены: %s", msg)
+        if code == "cookie" and "cookie" not in self.sent:
+            self.sent.add("cookie")
+            self._say("cookie")
+        return False
+
+    def run(self):
+        fails = 0
+        while True:
+            ok = self.poll_once()
+            fails = 0 if ok or self.error[0] == "no_source" else fails + 1
+            for f in self.listeners:
+                try:
+                    f()
+                except Exception as e:
+                    log.warning("Обновление интерфейса: %s", e)
+            delay = min(MAX_BACKOFF, POLL * 2 ** min(fails, 4)) if fails > 1 else POLL
+            self.wake.wait(10 if self.error and self.error[0] == "no_source" else delay)
+            self.wake.clear()
+
+    def refresh(self):
+        self.wake.set()
+
+    # ---------- предупреждения ----------
+    def _say(self, kind, **kw):
+        if self.settings["notify"]:
+            title, body = TEXT[self.settings["lang"]][kind]
+            self.notify(title.format(**kw), body.format(**kw))
+
+    def _alerts(self, r, fc):
+        left, p = round(100 - r["session_used"]), self.prev
+        if p and r["session_used"] < p["session_used"] and abs(r["session_reset"] - p["session_reset"]) > 120:
+            self.sent -= {"warn1", "warn2", "forecast"}
+            if p["session_used"] - r["session_used"] >= 30:
+                self._say("reset", left=left)
+        if p is None:  # запустились с низким остатком — не дёргаем сразу
+            if left <= self.settings["warn1"]:
+                self.sent.add("warn1")
+            if left <= self.settings["warn2"]:
+                self.sent.add("warn2")
+            return
+        if left <= self.settings["warn2"] and "warn2" not in self.sent:
+            self.sent |= {"warn1", "warn2"}
+            self._say("low", left=left, reset=hhmm(r["session_reset"]))
+        elif left <= self.settings["warn1"] and "warn1" not in self.sent:
+            self.sent.add("warn1")
+            self._say("low", left=left, reset=hhmm(r["session_reset"]))
+        elif (self.settings["warn_forecast"] and fc["eta"] and r["session_used"] >= 40 and "forecast" not in self.sent
+              and r["session_reset"] - fc["eta"] >= 900):
+            self.sent.add("forecast")
+            self._say("forecast", eta=hhmm(fc["eta"]), reset=hhmm(r["session_reset"]))
+
+    # ---------- ответы ----------
+    def quiet(self):
+        a, b, h = self.settings["quiet_from"], self.settings["quiet_to"], time.localtime().tm_hour
+        return a <= h < b if a < b else (h >= a or h < b) if a != b else False
+
+    def snapshot(self):
+        with self.lock:
+            cur, fc, err, active = self.cur, dict(self.fc), self.error, self.active
+        now = int(time.time())
+        if cur:
+            cur = dict(cur)
+            for k in ("session", "week"):   # окно закончилось между опросами
+                if cur[k + "_reset"] and cur[k + "_reset"] <= now:
+                    cur[k + "_used"], cur[k + "_reset"] = 0.0, 0
+                    if k == "session":
+                        fc.update(rate=None, eta=0, proj=None, safe_rate=None)
+        return cur, fc, err, active, now
+
+    def usage(self):
+        """Короткий ответ для стика."""
+        cur, fc, err, _, now = self.snapshot()
+        s = self.settings
+        out = {"now": now, "tz": time.localtime(now).tm_gmtoff, "demo": DEMO, "ping": self.ping,
+               "msg_id": self.msg["id"], "msg": self.msg["text"],
+               "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
+                       "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
+                       "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"]}}
+        if err:
+            return {**out, "ok": False, "error_code": err[0]}
+        return {**out, "ok": True, "session_used": round(cur["session_used"]), "session_reset": cur["session_reset"],
+                "week_used": round(cur["week_used"]), "week_reset": cur["week_reset"],
+                "rate": -1 if fc["rate"] is None else fc["rate"], "eta": fc["eta"],
+                "proj": -1 if fc["proj"] is None else fc["proj"],
+                "wproj": -1 if fc["week_proj"] is None else fc["week_proj"],
+                "spark": spark(self.history.rows(now - WINDOW), cur["session_reset"], now)}
+
+    def dashboard(self):
+        cur, fc, err, active, now = self.snapshot()
+        st = dict(self.stick)
+        st["online"] = now - st["seen"] < STICK_ONLINE
+        return {"version": config.VERSION, "demo": DEMO, "now": now, "data": cur, "forecast": fc,
+                "error": {"code": err[0], "text": err[1]} if err else None, "source": active,
+                "has_key": self.key_source is not None, "stick": st}
+
+    def insights(self):
+        return insights(self.history.rows(int(time.time()) - min(KEEP, 30 * 86400)))
