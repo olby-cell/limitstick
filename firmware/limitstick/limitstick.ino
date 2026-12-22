@@ -1,27 +1,24 @@
-// Claude Limit v2 — M5StickC Plus2
-// Плата: M5StickCPlus2. Библиотеки: M5Unified, ArduinoJson
+// LimitStick v3 — M5StickC Plus2
+// Плата: M5StickCPlus2. Библиотеки: M5Unified, ArduinoJson, U8g2
 //
-// Кнопка A (большая, M5)  — следующий стиль (запоминается)
-// Кнопка B (сбоку)        — обновить сейчас
-// Кнопка B, держать 1 сек — перевернуть экран на 180°
-// Кнопка питания (левый бок) — выключить Stick. Включить — снова кнопка питания.
-// Любая кнопка будит экран; через 45 сек без нажатий он притухает.
-// Если компьютер недоступен 10 сек подряд — Stick выключается сам.
-// Стили: ORBIT (кольцо), TERMINAL (ретро-зелёный), BLOCK (крупный цвет), CELL (батарейка), CLASSIC (первая версия)
-// Звук: двойной «дзинь», когда лимит сбросился; низкий бип, когда осталось меньше 10%.
+// Кнопка A (большая, M5)   — следующий экран (запоминается); держать 2 сек — настройка Wi-Fi
+// Кнопка B (сбоку)         — обновить сейчас; держать 1 сек — перевернуть экран
+// Кнопка питания           — выключить или включить стик
+// Любая кнопка будит экран и закрывает сообщение.
+//
+// Wi-Fi настраивается с телефона (portal.h), компьютер стик находит сам.
+// Яркость, звук, тихие часы и поведение без компьютера задаются в панели на компьютере.
 
 #include <M5Unified.h>
+#include <U8g2lib.h>   // только шрифт с кириллицей
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* WIFI_SSID = "YOUR_WIFI";
-const char* WIFI_PASS = "";   // пусто — сеть без пароля
-// IP компьютера вписывать не нужно: стик находит server.py сам и запоминает адрес
-const uint16_t DISCOVERY_PORT = 8766;
-String serverUrl = "";
+const char* FW = "3.0";
+const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
 constexpr uint32_t C_BG     = 0x0B0D12;
@@ -34,21 +31,47 @@ constexpr uint32_t C_AMBER  = 0xFFB547;
 constexpr uint32_t C_RED    = 0xFF5A5F;
 
 M5Canvas cv(&M5.Display);
+Preferences prefs;
 
-int  sessionUsed = -1, weekUsed = -1, prevLeft = -1;
-long sessionReset = 0, weekReset = 0, serverNow = 0;
-unsigned long fetchedAtMs = 0, lastFetch = 0, lastInput = 0;
+// данные с компьютера
+int  sessionUsed = -1, weekUsed = -1, prevLeft = -1, proj = -1;
+long sessionReset = 0, weekReset = 0, serverNow = 0, etaAt = 0, tzOff = 0, warnedReset = 0;
+float rate = -1;
+int8_t sparkV[60];
+int  sparkN = 0;
+bool demo = false;
+long lastPing = -1, lastMsg = -1;
+unsigned long fetchedAtMs = 0, lastInput = 0;
 String err = "";
+
+// настройки из панели (запоминаются в стике)
+int  cfgBri = 90, cfgDim = 45, cfgVol = 80, cfgW1 = 20, cfgW2 = 10;
+bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true;
+
+// экран
 float shownLeft = 0, shownWeek = 0, starAngle = 0;
 bool flipped = false, dimmed = false;
 uint32_t frame = 0;
 int style = 0;
-const int STYLES = 5;
-const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC"};
+const int STYLES = 9;
+const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "LUMI", "CLOCK"};
 unsigned long toastUntil = 0;
-Preferences prefs;
-unsigned long offlineSince = 0;   // когда пропала связь с ПК (0 — связь есть)
-const unsigned long OFFLINE_OFF_MS = 10000;
+int  batLvl = 0;
+bool batChg = false;
+
+// сеть живёт в отдельной задаче, чтобы анимация не замирала
+SemaphoreHandle_t netMux;
+String netBody, serverUrl;
+volatile int netCode = 0;             // 200 — есть ответ, -1 — нет компьютера, -2 — нет Wi-Fi
+volatile bool netReady = false, netNow = false, netBusy = false, portalActive = false;
+unsigned long offlineSince = 0;       // когда пропала связь (0 — связь есть)
+bool everOnline = false;
+
+void shutdown(const char* why);
+void screenshot();
+void tone(int hz, int ms) { if (cfgVol > 0 && !cfgQuiet) M5.Speaker.tone(hz, ms); }
+void wakeScreen() { lastInput = millis(); if (dimmed) { dimmed = false; M5.Display.setBrightness(cfgBri); } }
+char serialKey() { return Serial.available() ? Serial.read() : 0; }
 
 // ---------- утилиты ----------
 uint32_t mix(uint32_t a, uint32_t b, float t) {
@@ -89,96 +112,14 @@ void sparkle(int cx, int cy, float r, float ang, uint32_t col) {
   cv.fillCircle(cx, cy, max(1.f, r * 0.18f), col);
 }
 
-void beepReset() { M5.Speaker.tone(2600, 70); delay(90); M5.Speaker.tone(3600, 120); }
-void beepLow()   { M5.Speaker.tone(900, 200); }
-
-// ---------- сеть ----------
-// спрашиваем всю сеть, где server.py; true — нашли, адрес в serverUrl
-bool discoverServer() {
-  WiFiUDP udp;
-  if (!udp.begin(DISCOVERY_PORT + 1)) return false;
-  bool found = false;
-  for (int i = 0; i < 3 && !found; i++) {
-    udp.beginPacket(WiFi.broadcastIP(), DISCOVERY_PORT);
-    udp.print("CLAUDE_LIMIT?");
-    udp.endPacket();
-    unsigned long t = millis();
-    while (!found && millis() - t < 400) {
-      if (udp.parsePacket() > 0) {
-        char buf[32] = {};
-        udp.read(buf, sizeof(buf) - 1);
-        int port = 0;
-        if (sscanf(buf, "CLAUDE_LIMIT:%d", &port) == 1 && port > 0) {
-          String url = "http://" + udp.remoteIP().toString() + ":" + port + "/usage";
-          if (url != serverUrl) { serverUrl = url; prefs.putString("srv", url); }
-          found = true;
-        }
-      }
-      delay(10);
-    }
-  }
-  udp.stop();
-  return found;
-}
-
-int httpGet(HTTPClient& http) {
-  if (!serverUrl.length()) return -1;
-  http.begin(serverUrl);
-  http.setConnectTimeout(1500);
-  http.setTimeout(5000);
-  return http.GET();
-}
-
-void fetchUsage() {
-  if (WiFi.status() != WL_CONNECTED) {
-    err = "no wifi"; WiFi.reconnect();
-    if (!offlineSince) offlineSince = millis();
-    return;
-  }
-  HTTPClient http;
-  int code = httpGet(http);
-  if (code != 200) {                          // адрес сменился — ищем компьютер заново
-    http.end();
-    if (discoverServer()) code = httpGet(http);
-  }
-  if (code == 200) {
-    JsonDocument doc;
-    bool parsed = !deserializeJson(doc, http.getString());
-    if (parsed && !doc["ok"]) {                 // сервер жив, но claude.ai ответил ошибкой
-      const char* ec = doc["error_code"] | "";
-      if (!strcmp(ec, "cookie"))          err = "update cookie!";
-      else if (!strcmp(ec, "cloudflare")) err = "cloudflare block";
-      else if (!strcmp(ec, "net"))        err = "pc: no internet";
-      else if (!strcmp(ec, "init"))       err = "loading...";
-      else                                err = "claude.ai error";
-      offlineSince = 0;
-    } else if (parsed) {
-      sessionUsed  = doc["session_used"];
-      weekUsed     = doc["week_used"];
-      sessionReset = doc["session_reset"];
-      weekReset    = doc["week_reset"];
-      serverNow    = doc["now"];
-      fetchedAtMs  = millis();
-      err = "";
-      offlineSince = 0;
-      int left = 100 - sessionUsed;
-      if (prevLeft >= 0) {
-        if (left - prevLeft >= 30) beepReset();
-        else if (prevLeft > 10 && left <= 10) beepLow();
-      }
-      prevLeft = left;
-    } else { err = "bad reply"; offlineSince = 0; }
-  } else {
-    err = "pc offline";
-    if (!offlineSince) offlineSince = millis();
-  }
-  http.end();
-}
+void beepReset() { tone(2600, 70); delay(90); tone(3600, 120); }
+void beepLow()   { tone(900, 200); }
 
 // ---------- рисование ----------
-void drawBattery(int xRight, int y, uint32_t fg = C_TEXT, uint32_t dim = C_DIM) {
-  int lvl = M5.Power.getBatteryLevel();
-  bool chg = M5.Power.isCharging() == m5::Power_Class::is_charging;
+void drawBattery(int xRight, int y, uint32_t fg = C_TEXT, uint32_t dim = C_DIM, bool label = true) {
+  auto datum = cv.getTextDatum();
+  int lvl = batLvl;
+  bool chg = batChg;
   int x = xRight - 20;
   cv.drawRoundRect(x, y, 18, 9, 2, dim);
   cv.fillRect(x + 18, y + 3, 2, 3, dim);
@@ -191,7 +132,8 @@ void drawBattery(int xRight, int y, uint32_t fg = C_TEXT, uint32_t dim = C_DIM) 
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(middle_right);
   cv.setTextColor(dim);
-  cv.drawString(String("STICK ") + lvl + "%", x - 4, y + 5);
+  cv.drawString(String(label ? "STICK " : "") + lvl + "%", x - 4, y + 5);
+  cv.setTextDatum(datum);   // дальше текст рисуют с прежним выравниванием
 }
 
 void drawStatusDot(int x, int y) {
@@ -249,9 +191,9 @@ void drawRight(int x0) {
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(middle_left);
   cv.setTextColor(C_ACCENT);
-  cv.drawString("CLAUDE", x0 + 15, 9);
-  drawStatusDot(x0 + 58, 9);
-  drawBattery(238, 5);
+  cv.drawString("CLAUDE", x0 + 13, 9);
+  drawStatusDot(x0 + 53, 9);
+  drawBattery(238, 5, C_TEXT, C_DIM, false);
 
   // таймер сессии
   cv.setTextColor(C_DIM);
@@ -308,7 +250,8 @@ void drawWaiting() {
   cv.setFont(&fonts::Font2);
   cv.setTextDatum(middle_center);
   cv.setTextColor(err.length() ? C_RED : C_DIM);
-  cv.drawString(err.length() ? err : "connecting...", 120, 95);
+  cv.drawString(err.length() ? err : "connecting...", 120, 92);
+  if (err == "pc offline") { cv.setFont(&fonts::Font0); cv.setTextColor(C_DIM); cv.drawString("start the app on your PC", 120, 110); }
   drawBattery(238, 5);
 }
 
@@ -526,7 +469,7 @@ void renderClassic() {
   cv.setTextColor(TFT_DARKGREY);
   cv.setTextSize(1);
   cv.setCursor(6, 124);
-  cv.printf("bat %d%%", M5.Power.getBatteryLevel());
+  cv.printf("bat %d%%", batLvl);
   if (err.length()) {
     cv.setTextColor(TFT_RED);
     cv.setCursor(90, 124);
@@ -547,20 +490,102 @@ void drawToast() {
   cv.drawString(name, 120, 68);
 }
 
+// ---------- сеть ----------
+// спрашиваем всю сеть, где приложение; true — нашли, адрес в serverUrl
+bool discoverServer() {
+  WiFiUDP udp;
+  if (!udp.begin(DISCOVERY_PORT + 1)) return false;
+  bool found = false;
+  for (int i = 0; i < 3 && !found; i++) {
+    udp.beginPacket(WiFi.broadcastIP(), DISCOVERY_PORT);
+    udp.print("LIMITSTICK?");
+    udp.endPacket();
+    unsigned long t = millis();
+    while (!found && millis() - t < 400) {
+      if (udp.parsePacket() > 0) {
+        char buf[32] = {};
+        udp.read(buf, sizeof(buf) - 1);
+        int port = 0;
+        if (sscanf(buf, "LIMITSTICK:%d", &port) == 1 && port > 0) {
+          String url = "http://" + udp.remoteIP().toString() + ":" + port + "/usage";
+          if (url != serverUrl) { serverUrl = url; prefs.putString("srv", url); }
+          found = true;
+        }
+      }
+      delay(10);
+    }
+  }
+  udp.stop();
+  return found;
+}
+
+int httpGet(String& body) {
+  if (!serverUrl.length()) return -1;
+  HTTPClient http;
+  http.setConnectTimeout(1500);
+  http.setTimeout(4000);
+  if (!http.begin(serverUrl + "?fw=" + FW + "&bat=" + batLvl + "&chg=" + (batChg ? 1 : 0) + "&rssi=" + WiFi.RSSI() +
+                  "&scr=" + STYLE_NAMES[style])) return -1;
+  int code = http.GET();
+  if (code == 200) body = http.getString();
+  http.end();
+  return code;
+}
+
+void netTask(void*) {
+  unsigned long last = 0, lastJoin = 0;
+  bool ok = false;
+  for (;;) {
+    delay(50);
+    if (portalActive || !(netNow || !last || millis() - last > (ok ? 15000UL : 2000UL))) continue;
+    netBusy = true;
+    netNow = false;
+    String body;
+    int code = -2;
+    if (WiFi.status() == WL_CONNECTED) {
+      code = httpGet(body);
+      if (code != 200) code = discoverServer() ? httpGet(body) : -1;   // адрес сменился — ищем заново
+      if (code != 200) code = -1;
+    } else if (millis() - lastJoin > 10000) {
+      lastJoin = millis();
+      WiFi.reconnect();
+    }
+    ok = code == 200;
+    last = millis();
+    xSemaphoreTake(netMux, portMAX_DELAY);
+    netBody = body;
+    netCode = code;
+    netReady = true;
+    xSemaphoreGive(netMux);
+    netBusy = false;
+  }
+}
+
+#include "screens.h"
+
 void render() {
+  bool night = offlineSince && cfgClock && everOnline && millis() - offlineSince > 20000;
   if (sessionUsed < 0) { cv.fillScreen(C_BG); drawWaiting(); }
-  else switch (style) {
+  else switch (night ? 8 : style) {
     case 1:  renderTerminal(); break;
     case 2:  renderBlock(); break;
     case 3:  renderCell(); break;
     case 4:  renderClassic(); break;
+    case 5:  renderForecast(); break;
+    case 6:  renderGraph(); break;
+    case 7:  renderPet(); break;
+    case 8:  renderClock(); break;
     default: cv.fillScreen(C_BG); drawRing(64, 72); drawRight(130); break;
   }
+  if (demo && sessionUsed >= 0) {
+    cv.setFont(&fonts::Font0); cv.setTextSize(1); cv.setTextDatum(bottom_right);
+    cv.setTextColor(C_BG, C_ACCENT); cv.drawString(" DEMO ", 240, 135); cv.setTextColor(C_TEXT);
+  }
+  drawOverlay();
   drawToast();
   cv.pushSprite(0, 0);
   frame++;
 }
-
 
 void farewell(const char* why) {
   M5.Display.setBrightness(90);
@@ -576,7 +601,7 @@ void farewell(const char* why) {
     cv.pushSprite(0, 0);
     delay(33);
   }
-  M5.Speaker.tone(1800, 60); delay(80); M5.Speaker.tone(1200, 90); delay(120);
+  tone(1800, 60); delay(80); tone(1200, 90); delay(120);
   M5.Display.setBrightness(0);
 }
 
@@ -586,72 +611,198 @@ void shutdown(const char* why) {
   M5.Power.powerOff();
 }
 
+#include "portal.h"
+
+// ---------- ответ компьютера ----------
+void applyConfig(JsonObject c) {
+  if (c.isNull()) return;
+  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol;
+  bool clk = c["clock"] | cfgClock;
+  cfgQuiet = c["quiet"] | false;
+  cfgMotion = c["motion"] | true;
+  cfgWf = c["wf"] | true;
+  cfgW1 = c["w1"] | 20;
+  cfgW2 = c["w2"] | 10;
+  if (bri != cfgBri) { cfgBri = bri; prefs.putInt("bri", bri); wakeScreen(); M5.Display.setBrightness(bri); }
+  if (dim != cfgDim) { cfgDim = dim; prefs.putInt("dim", dim); }
+  if (vol != cfgVol) { cfgVol = vol; prefs.putInt("vol", vol); M5.Speaker.setVolume(vol); }
+  if (clk != cfgClock) { cfgClock = clk; prefs.putBool("clock", clk); }
+}
+
+void applyUsage(JsonDocument& doc) {
+  serverNow = doc["now"];
+  tzOff = doc["tz"];
+  demo = doc["demo"] | false;
+  fetchedAtMs = millis();
+  applyConfig(doc["cfg"]);
+
+  long ping = doc["ping"] | 0L, msg = doc["msg_id"] | 0L;
+  if (lastPing >= 0 && ping != lastPing && ping > 0) {
+    overlay("I'm here!", "", C_ACCENT, 6000);
+    if (cfgVol == 0) M5.Speaker.setVolume(120);           // «найти стик» слышно даже без звука
+    for (int i = 0; i < 6; i++) { M5.Speaker.tone(i % 2 ? 3600 : 2600, 120); delay(150); }
+    M5.Speaker.setVolume(cfgVol);
+  }
+  if (lastMsg >= 0 && msg != lastMsg && msg > 0) {
+    overlay("Message", doc["msg"] | "", C_ACCENT, 20000);
+    tone(2800, 60); delay(90); tone(3400, 60);
+  }
+  lastPing = ping;
+  lastMsg = msg;
+
+  if (!doc["ok"]) {                                       // приложение работает, но лимитов нет
+    String ec = doc["error_code"] | "";
+    err = ec == "cookie" ? "update session key" : ec == "cloudflare" ? "claude.ai blocked" : ec == "net" ? "PC: no internet"
+        : ec == "init" ? "loading..." : ec == "no_source" ? "finish setup on PC" : "claude.ai error";
+    return;
+  }
+  err = "";
+  sessionUsed  = doc["session_used"];
+  weekUsed     = doc["week_used"];
+  sessionReset = doc["session_reset"];
+  weekReset    = doc["week_reset"];
+  rate  = doc["rate"] | -1.f;
+  proj  = doc["proj"] | -1;
+  etaAt = doc["eta"] | 0L;
+  sparkN = 0;
+  for (JsonVariant v : doc["spark"].as<JsonArray>()) if (sparkN < 60) sparkV[sparkN++] = v.as<int>();
+
+  int left = 100 - sessionUsed;
+  if (prevLeft >= 0) {
+    if (left - prevLeft >= 30) { overlay("Limit is back!", String(left) + "% available", C_GREEN, 8000); beepReset(); }
+    else if (prevLeft > cfgW2 && left <= cfgW2) { overlay(String(left) + "% left", "reset at " + clockStr(sessionReset), C_RED, 8000); beepLow(); }
+    else if (prevLeft > cfgW1 && left <= cfgW1) { overlay(String(left) + "% left", "reset at " + clockStr(sessionReset), C_AMBER, 6000); beepLow(); }
+    else if (cfgWf && etaAt && sessionUsed >= 40 && sessionReset - etaAt >= 900 && abs(warnedReset - sessionReset) > 120) {
+      warnedReset = sessionReset;
+      overlay("Slow down", "runs out at " + clockStr(etaAt), C_AMBER, 8000);
+      tone(1400, 120);
+    }
+  }
+  prevLeft = left;
+}
+
+void handleNet() {
+  if (!netReady) return;
+  xSemaphoreTake(netMux, portMAX_DELAY);
+  String body = netBody;
+  int code = netCode;
+  netBody = "";
+  netReady = false;
+  xSemaphoreGive(netMux);
+  if (code == 200) {
+    JsonDocument doc;
+    offlineSince = 0;
+    everOnline = true;
+    if (deserializeJson(doc, body)) err = "bad reply";
+    else applyUsage(doc);
+  } else {
+    err = code == -2 ? "no wifi" : "pc offline";
+    if (!offlineSince) offlineSince = max(1UL, millis());
+  }
+}
+
+// по USB: S — снимок экрана, R — обновить, N — следующий экран, 0..8 — выбрать экран, W — настройка Wi-Fi
+void screenshot() {
+  Serial.printf("\nSHOT %d %d\n", cv.width(), cv.height());
+  Serial.write((const uint8_t*)cv.getBuffer(), cv.width() * cv.height() * 2);
+  Serial.flush();
+}
+
+void setStyle(int s) {
+  style = s % STYLES;
+  prefs.putInt("style", style);
+  toastUntil = millis() + 1200;
+}
+
+void readBattery() {
+  batLvl = constrain((int)M5.Power.getBatteryLevel(), 0, 100);
+  batChg = M5.Power.isCharging() == m5::Power_Class::is_charging;
+}
+
 // ---------- setup / loop ----------
 void setup() {
   auto cfg = M5.config();
+  cfg.serial_baudrate = 921600;
   M5.begin(cfg);
 
-  M5.Display.setRotation(1);
-  M5.Display.setBrightness(90);
-  M5.Speaker.setVolume(80);
+  prefs.begin("climit", false);
+  style = constrain((int)prefs.getInt("style", 0), 0, STYLES - 1);
+  flipped = prefs.getBool("flip", false);
+  serverUrl = prefs.getString("srv", "");
+  cfgBri = prefs.getInt("bri", cfgBri);
+  cfgDim = prefs.getInt("dim", cfgDim);
+  cfgVol = prefs.getInt("vol", cfgVol);
+  cfgClock = prefs.getBool("clock", cfgClock);
+
+  M5.Display.setRotation(flipped ? 3 : 1);
+  M5.Display.setBrightness(cfgBri);
+  M5.Speaker.setVolume(cfgVol);
   cv.setColorDepth(16);
   cv.createSprite(240, 135);
+  M5.BtnA.setHoldThresh(2000);
   M5.BtnB.setHoldThresh(1000);
-  prefs.begin("climit", false);
-  style = prefs.getInt("style", 0) % STYLES;
-  flipped = prefs.getBool("flip", false);
-  M5.Display.setRotation(flipped ? 3 : 1);
+  readBattery();
+  lastInput = millis();
 
+  netMux = xSemaphoreCreateMutex();
   WiFi.mode(WIFI_STA);
-  serverUrl = prefs.getString("srv", "");
-  if (WiFi.status() != WL_CONNECTED) WiFi.begin(WIFI_SSID, WIFI_PASS);
-  unsigned long t = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t < 15000) { M5.update(); render(); delay(30); }
-  fetchUsage();
-  lastFetch = lastInput = millis();
+  if (!wifiSaved()) setupPortal();              // первый запуск; выходит только перезагрузкой
+  WiFi.begin();                                 // сеть и пароль стик помнит сам
+  xTaskCreatePinnedToCore(netTask, "net", 8192, nullptr, 1, nullptr, 0);
 }
 
 void loop() {
   M5.update();
+  handleNet();
 
   if (M5.BtnPWR.wasClicked()) shutdown("bye!");
-
-  bool anyPress = M5.BtnA.wasPressed() || M5.BtnB.wasPressed();
-  if (anyPress) {
-    lastInput = millis();
-    if (dimmed) {                       // первое нажатие только будит экран
-      M5.Display.setBrightness(90); dimmed = false;
-      return;
-    }
+  static bool swallow = false;                  // нажатие, которое будит экран, больше ничего не делает
+  if (M5.BtnA.wasPressed() || M5.BtnB.wasPressed()) {
+    swallow = dimmed || ovUntil;
+    ovUntil = 0;
+    wakeScreen();
   }
-  if (M5.BtnA.wasPressed()) {
-    style = (style + 1) % STYLES;
-    prefs.putInt("style", style);
-    toastUntil = millis() + 1200;
-    M5.Speaker.tone(3200, 25);
-  }
+  if (M5.BtnA.wasHold()) setupPortal();
+  else if (M5.BtnA.wasClicked() && !swallow) { setStyle(style + 1); tone(3200, 25); }
   if (M5.BtnB.wasHold()) {
     flipped = !flipped;
     prefs.putBool("flip", flipped);
     M5.Display.setRotation(flipped ? 3 : 1);
-    M5.Speaker.tone(2000, 40);
-  } else if (M5.BtnB.wasClicked()) {
-    lastFetch = millis();
-    fetchUsage();
-    M5.Speaker.tone(2800, 20);
+    tone(2000, 40);
+  } else if (M5.BtnB.wasClicked() && !swallow) { netNow = true; tone(2800, 20); }
+
+  char k = serialKey();
+  if (k == 'S') screenshot();
+  else if (k == 'N') setStyle(style + 1);
+  else if (k >= '0' && k <= '8') setStyle(k - '0');
+  else if (k == 'W') setupPortal();
+  else if (k == 'R') netNow = true;
+
+  static unsigned long lastBat = 0, lastMove = 0;
+  if (millis() - lastBat > 5000) { lastBat = millis(); readBattery(); }
+  if (millis() - lastMove > 150) {              // взяли в руки — включаем экран
+    lastMove = millis();
+    static float px = 0, py = 0, pz = 0;
+    float x = 0, y = 0, z = 0;
+    if (cfgMotion && M5.Imu.isEnabled() && M5.Imu.getAccel(&x, &y, &z)) {
+      if (dimmed && fabsf(x - px) + fabsf(y - py) + fabsf(z - pz) > 0.35f) wakeScreen();
+      px = x; py = y; pz = z;
+    }
   }
-  if (!dimmed && millis() - lastInput > 45000) { M5.Display.setBrightness(20); dimmed = true; }
+  if (cfgDim && !dimmed && millis() - lastInput > cfgDim * 1000UL) {
+    M5.Display.setBrightness(min(cfgBri, 20));
+    dimmed = true;
+  }
 
-  // без связи опрашиваем чаще, чтобы быстро понять, что ПК выключен
-  unsigned long interval = offlineSince ? 2000 : 30000;
-  if (millis() - lastFetch > interval) { lastFetch = millis(); fetchUsage(); }
-  if (offlineSince && millis() - offlineSince > OFFLINE_OFF_MS) shutdown("PC off, bye");
+  // без компьютера выключаемся, если в панели не выбраны часы
+  unsigned long grace = everOnline ? 20000 : 40000;
+  if (offlineSince && !(cfgClock && everOnline) && millis() - offlineSince > grace)
+    shutdown(err == "no wifi" ? "no wifi, bye" : "PC off, bye");
 
-  if (sessionUsed >= 0) {  // плавная анимация чисел
+  if (sessionUsed >= 0) {                       // плавная анимация чисел
     shownLeft += ((100 - sessionUsed) - shownLeft) * 0.12f;
     shownWeek += ((100 - weekUsed) - shownWeek) * 0.12f;
   }
-
   render();
-  delay(33);
+  delay(25);
 }
