@@ -117,16 +117,6 @@ void renderGraph() {
 }
 
 // ---------- PIP ----------
-void drawGear(int cx, int cy, int r) {          // шестерёнка: работа идёт в фоне
-  float a = frame * 0.05f;
-  for (int i = 0; i < 8; i++) {
-    float b = a + i * PI / 4;
-    cv.drawWideLine(cx, cy, cx + cosf(b) * r, cy + sinf(b) * r, 1.6f, C_ACCENT);
-  }
-  cv.fillCircle(cx, cy, r - 3, C_ACCENT);
-  cv.fillCircle(cx, cy, r / 3, C_BG);
-}
-
 void renderPip() {
   cv.fillScreen(C_BG);
   drawBattery(234, 5);
@@ -134,7 +124,8 @@ void renderPip() {
   long rest = sessLeftSec();
   bool lost = err.length() > 0, sleep = sessionUsed >= 100, run = clSt == CL_WORK && !lost && !sleep;
   PipMood mood = lost ? PIP_LOST : sleep ? PIP_SLEEP : run ? PIP_RUN : clSt == CL_DONE ? PIP_PARTY : left <= 20 ? PIP_TIRED : PIP_CALM;
-  if (run) {
+  if (clSt == CL_BG && !lost && !sleep) drawDesk(left / 100);
+  else if (run) {
     drawWheel(62, 62, 56, 0.05f + (pcV[4] > 0 ? pcV[4] : 40) * 0.002f);
     drawPip(62, 78 - 3 * fabsf(sinf(frame * 0.35f)), 0.55f, mood, left / 100);
   } else {
@@ -142,7 +133,6 @@ void renderPip() {
     cv.fillEllipse(62, 125, 40, 4, C_TRACK);
     drawPip(62, 78 - hop, 0.88f, mood, left / 100);
     if (sleep) drawZzz(102, 34);
-    else if (clSt == CL_BG && !lost) drawGear(17, 20, 11);
   }
   long sec = clSec + (millis() - clAt) / 1000;
   static const char* RU[4][2] = {{"Щёки полные!", "Что грызём?"}, {"Запас есть", "Идём ровно"}, {"Щёки худеют", "Экономим?"}, {"Почти пусто!", "Крошки..."}};
@@ -316,8 +306,7 @@ String fitLine(String s, int width) {
 void drawBackground() {
   cv.fillScreen(C_BG);
   drawBattery(236, 4, C_TEXT, C_DIM, false);
-  drawPip(62, 78, 0.82f, PIP_CALM, shownLeft / 100);
-  drawGear(17, 20, 11);
+  drawDesk(shownLeft / 100);
   cv.setTextSize(1);
   cv.setFont(&FONT_CYR);
   cv.setTextDatum(middle_left);

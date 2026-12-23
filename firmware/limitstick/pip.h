@@ -6,6 +6,8 @@ enum PipMood { PIP_CALM, PIP_RUN, PIP_ALERT, PIP_TIRED, PIP_SLEEP, PIP_LOST, PIP
 constexpr uint32_t P_FUR = 0xEBA45A, P_DARK = 0xC97A38, P_CREAM = 0xFCE6C6, P_INK = 0x23150D, P_PINK = 0xF0A0A0, P_NOSE = 0xC9566B;
 constexpr uint32_t P_WHITE = 0xFFFFFF, P_WHEEL = 0x6B4A30;
 
+float pipLookX = 0, pipLookY = 0;       // куда смотрит
+
 // cx, cy — центр мордочки, s — размер (1 = 104x96 точек), cheeks — 0..1
 void drawPip(float cx, float cy, float s, PipMood mood, float cheeks) {
   float t = frame * 0.12f;
@@ -41,7 +43,7 @@ void drawPip(float cx, float cy, float s, PipMood mood, float cheeks) {
 
   bool blink = frame % 120 < 4;
   for (int k = -1; k <= 1; k += 2) {
-    float x = k * 21, y = -9;
+    float x = k * 21 + pipLookX, y = -9 + pipLookY;
     if (mood == PIP_SLEEP || (blink && mood != PIP_ALERT)) { bar(x - 8, y, 16, 3, P_INK); continue; }
     if (mood == PIP_PARTY) {                                    // глаза-дуги
       for (int i = -7; i <= 7; i++) bar(x + i, y - 5 + i * i * 0.13f, 1.5f, 3.5f, P_INK);
@@ -76,3 +78,5 @@ void drawZzz(int x, int y) {
     cv.drawString("z", x + k / 6, y - k / 3);
   }
 }
+
+#include "desk.h"
