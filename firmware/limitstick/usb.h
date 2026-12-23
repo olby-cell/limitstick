@@ -1,4 +1,4 @@
-// Настройка по кабелю из установщика: ? — кто ты, N — какие сети видно, C{"s":"сеть","p":"пароль"} — подключиться
+// Настройка по кабелю из установщика: ? — кто ты, I — знает ли стик сеть, N — какие сети видно, C{"s":"сеть","p":"пароль"} — подключиться
 #pragma once
 
 #if defined(ARDUINO_M5STACK_STICKC_PLUS)
@@ -6,6 +6,8 @@ const char* MODEL = "plus";
 #else
 const char* MODEL = "plus2";
 #endif
+
+bool wifiSaved();                            // portal.h
 
 void usbText(const char* ru, const char* en) {
   cv.fillScreen(C_BG);
@@ -61,6 +63,7 @@ bool usbConnect() {
 // true — команда была для установщика
 bool handleUsb(char k, bool inPortal) {
   if (k == '?') { Serial.printf("\nLIMITSTICK %s %s\n", FW, MODEL); return true; }
+  if (k == 'I') { Serial.println(wifiSaved() ? "\nINFO wifi" : "\nINFO none"); return true; }
   if (k != 'N' && k != 'C') return false;
   bool was = portalActive;
   portalActive = true;                       // сетевая задача ждёт

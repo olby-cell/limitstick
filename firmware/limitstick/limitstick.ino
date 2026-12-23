@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.7";
+const char* FW = "3.8";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -37,7 +37,7 @@ M5Canvas cv(&M5.Display);
 Preferences prefs;
 
 // данные с компьютера
-int  sessionUsed = -1, weekUsed = -1, prevLeft = -1, proj = -1;
+int  sessionUsed = -1, weekUsed = -1, prevLeft = -1, prevWeek = -1, proj = -1;
 long sessionReset = 0, weekReset = 0, serverNow = 0, etaAt = 0, tzOff = 0, warnedReset = 0;
 float rate = -1;
 int8_t sparkV[60];
@@ -48,7 +48,7 @@ unsigned long fetchedAtMs = 0, lastInput = 0;
 String err = "";
 
 // настройки из панели (запоминаются в стике)
-int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10;
+int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10, cfgK1 = 20, cfgK2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
 int  cfgPip = 0, cfgParty = 10;       // набор сценок и сколько секунд Пип радуется
 int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
@@ -765,6 +765,8 @@ void applyConfig(JsonObject c) {
   cfgQuick = c["quick"] | true;
   cfgW1 = c["w1"] | 20;
   cfgW2 = c["w2"] | 10;
+  cfgK1 = c["k1"] | 20;
+  cfgK2 = c["k2"] | 10;
   for (int e = 0; e < EVENTS; e++) {
     JsonArray a = c[EV_KEY[e]];
     if (a.size() == 5) sig[e] = {constrain(a[0].as<int>(), 0, SOUNDS - 1), a[1], a[2], a[3], a[4]};
@@ -883,6 +885,13 @@ void applyUsage(JsonDocument& doc) {
     }
   }
   prevLeft = left;
+
+  int wl = 100 - weekUsed;
+  if (prevWeek >= 0 && ((prevWeek > cfgK2 && wl <= cfgK2) || (prevWeek > cfgK1 && wl <= cfgK1))) {
+    overlay(L("Неделя: осталось ", "Week left: ") + String(wl) + "%", L("сброс через ", "resets in ") + weekStr(weekLeftSec()), wl <= cfgK2 ? C_RED : C_AMBER, 8000);
+    openSignal(EV_LIMIT);
+  }
+  prevWeek = wl;
 }
 
 void handleNet() {
