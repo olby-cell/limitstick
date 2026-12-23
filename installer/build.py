@@ -1,4 +1,4 @@
-"""Собирает dist/LimitStick-Setup.exe.
+"""Собирает LimitStick-Setup.exe в корне проекта.
 
   py installer/build.py --fw-plus2 ПАПКА --fw-plus ПАПКА --esptool esptool.exe --boot-app0 boot_app0.bin
 
@@ -56,9 +56,9 @@ def main():
     shutil.copy2(a.esptool.with_name("LICENSE"), lic / "esptool-GPL-2.0.txt")
     (lic / "NOTICE.txt").write_text("Установщик запускает esptool (Espressif, GPL-2.0) как отдельную программу без изменений.\n"
                                     "Исходный код: https://github.com/espressif/esptool\n", "utf-8")
-    run("--onefile", "--windowed", "--name", "LimitStick-Setup", "--icon", WORK / "pip.ico", "--distpath", ROOT / "dist", "--specpath", WORK,
+    run("--onefile", "--windowed", "--name", "LimitStick-Setup", "--icon", WORK / "pip.ico", "--distpath", ROOT, "--specpath", WORK,
         "--add-data", f"{payload};payload", "--add-data", f"{ROOT / 'installer/setup.html'};.", ROOT / "installer/setup.py")
-    out = ROOT / "dist/LimitStick-Setup.exe"
+    out = ROOT / "LimitStick-Setup.exe"
     print(out, round(out.stat().st_size / 2**20, 1), "МБ")
 
 
