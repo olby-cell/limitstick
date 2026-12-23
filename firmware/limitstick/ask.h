@@ -86,7 +86,7 @@ void closeAsk() { askOpen = false; askId = ""; askLines.clear(); }
 
 // true — появился новый вопрос
 bool applyAsk(JsonObject a) {
-  if (a.isNull() || !paired) { if (askOpen && answerState != 1) closeAsk(); return false; }
+  if (a.isNull() || !paired) { if (askOpen && !answerState) closeAsk(); return false; }
   String id = a["id"] | "";
   if (id == askId) return false;            // уже показали, закрыли или ответили
   String box = a["box"] | "", sign = a["mac"] | "";
@@ -217,7 +217,7 @@ void drawAsk() {
     cv.setTextDatum(middle_center);
     int y = 121 + (frame / 12) % 3;
     if (askQuick()) {
-      cv.fillRoundRect(4, 113, 128, 20, 6, 0x1C6B45);
+      cv.fillRoundRect(4, 113, 128, 20, 6, (uint32_t)0x1C6B45);
       cv.setTextColor(P_WHITE);
       cv.drawString(L("M5: разрешить", "M5: allow"), 68, 123);
       cv.fillRoundRect(136, 113, 100, 20, 6, P_INK);
