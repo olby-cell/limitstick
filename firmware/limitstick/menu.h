@@ -67,6 +67,8 @@ void buildMenu() {
     case MENU_SCREEN:
       menuTitle = L("Экран", "Screen");
       add(L("Какие экраны", "Screens"), ">", []() { openMenu(MENU_SCREENS); });
+      add(L("Пип", "Pip"), (const char*[]){L("Классика", "Classic"), L("Семечка", "Seed"), L("Колесо", "Wheel"), L("Банка", "Jar")}[cfgPip], []() {
+        cfgPip = (cfgPip + 1) % 4; saveCfg("pip_set", cfgPip); });
       add(L("Яркость", "Brightness"), String(cfgBri * 100 / 255) + "%", []() {
         cfgBri = nextOf(cfgBri, {26, 64, 90, 128, 191, 255}); M5.Display.setBrightness(cfgBri); saveCfg("bright", cfgBri); });
       add(L("Притухает", "Dims after"), cfgDim ? String(cfgDim) + L(" с", " s") : String(L("никогда", "never")), []() {
@@ -114,6 +116,8 @@ void buildMenu() {
         s.repeat = nextOf(s.repeat, {0, 5, 10, 20, 30, 60}); set("repeat", s.repeat); });
       add(L("Включать экран", "Wake screen"), onOff(s.screen), [&s, set]() { s.screen = !s.screen; set("screen", s.screen); });
       add(L("Тихие часы", "Quiet hours"), s.night ? L("звучит", "sound") : L("молчит", "silent"), [&s, set]() { s.night = !s.night; set("night", s.night); });
+      if (menuEvent == EV_DONE) add(L("Радуется", "Celebrates"), String(cfgParty) + L(" с", " s"), []() {
+        cfgParty = nextOf(cfgParty, {5, 10, 20, 30, 60}); saveCfg("party_sec", cfgParty); });
       add(L("Проверить", "Test"), "", []() { fireSignal(menuEvent, true); });
       break;
     }
@@ -145,6 +149,7 @@ void buildMenu() {
 }
 
 void menuMove(int d) {
+  if (items.empty()) return;
   menuPos = (menuPos + d + items.size()) % items.size();
   tone(2600, 12);
 }

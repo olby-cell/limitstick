@@ -6,6 +6,15 @@ static const lgfx::U8g2font FONT_CYR(u8g2_font_10x20_t_cyrillic);
 static const lgfx::U8g2font FONT_SM(u8g2_font_6x13_t_cyrillic);
 #include "pip.h"
 
+String fitLine(String s, int width) {
+  while (s.length() && cv.textWidth(s) > width) {
+    int n = s.length() - 1;
+    while (n > 0 && (s[n] & 0xC0) == 0x80) n--;
+    s.remove(n);
+  }
+  return s;
+}
+
 tm localTm(long epoch) { time_t t = (time_t)epoch + tzOff; tm r; gmtime_r(&t, &r); return r; }
 String clockStr(long epoch) { tm r = localTm(epoch); char b[8]; snprintf(b, sizeof(b), "%02d:%02d", r.tm_hour, r.tm_min); return b; }
 
@@ -117,31 +126,33 @@ void renderGraph() {
 }
 
 // ---------- PIP ----------
+bool partying() { return clSt == CL_DONE && doneAt && millis() - doneAt < cfgParty * 1000UL; }
+
 void renderPip() {
   cv.fillScreen(C_BG);
   drawBattery(234, 5);
-  float left = shownLeft;
+  float left = shownLeft, ch = left / 100;
   long rest = sessLeftSec();
-  bool lost = err.length() > 0, sleep = sessionUsed >= 100, run = clSt == CL_WORK && !lost && !sleep;
-  PipMood mood = lost ? PIP_LOST : sleep ? PIP_SLEEP : run ? PIP_RUN : clSt == CL_DONE ? PIP_PARTY : left <= 20 ? PIP_TIRED : PIP_CALM;
-  if (clSt == CL_BG && !lost && !sleep) drawDesk(left / 100);
-  else if (run) {
-    drawWheel(62, 62, 56, 0.05f + (pcV[4] > 0 ? pcV[4] : 40) * 0.002f);
-    drawPip(62, 78 - 3 * fabsf(sinf(frame * 0.35f)), 0.55f, mood, left / 100);
-  } else {
-    float hop = mood == PIP_PARTY ? 7 * fabsf(sinf(frame * 0.2f)) : 1.5f * sinf(frame * 0.08f);
-    cv.fillEllipse(62, 125, 40, 4, C_TRACK);
-    drawPip(62, 78 - hop, 0.88f, mood, left / 100);
-    if (sleep) drawZzz(102, 34);
-  }
+  bool lost = offlineSince && err.length() > 0, empty = sessionUsed >= 100, party = partying();
   long sec = clSec + (millis() - clAt) / 1000;
-  static const char* RU[4][2] = {{"Щёки полные!", "Что грызём?"}, {"Запас есть", "Идём ровно"}, {"Щёки худеют", "Экономим?"}, {"Почти пусто!", "Крошки..."}};
-  static const char* EN[4][2] = {{"Cheeks are full!", "What's next?"}, {"Got supplies", "Nice pace"}, {"Getting thin", "Save some?"}, {"Almost empty!", "Crumbs..."}};
-  int lv = left > 60 ? 0 : left > 30 ? 1 : left > 10 ? 2 : 3, say = (frame / 240) % 2;
   char t[12];
   snprintf(t, sizeof(t), "%ld:%02ld", sec / 60, sec % 60);
-  String line = lost ? L("Где компьютер?", "Where's my PC?") : sleep ? L("Сплю до ", "Asleep till ") + clockStr(sessionReset)
-              : run ? L("Работаем ", "Working ") + String(t) : clSt == CL_BG ? L("В фоне ", "Background ") + String(t) : clSt == CL_DONE ? L("Готово!", "Done!") : (cfgRu ? RU : EN)[lv][say];
+  String line;
+  if (lost || party || clSt == CL_WAIT) {
+    float hop = party ? 7 * fabsf(sinf(frame * 0.2f)) : 0;
+    cv.fillEllipse(62, 125, 40, 4, C_TRACK);
+    drawPip(62, 78 - hop, 0.88f, lost ? PIP_LOST : party ? PIP_PARTY : PIP_ALERT, ch);
+    line = lost ? L("Где компьютер?", "Where's my PC?") : party ? L("Готово!", "Done!") : L("Жду ответа", "Need an answer");
+  } else if (clSt == CL_WORK) {
+    drawScene(PS_WORK, ch);
+    line = L("Работаем ", "Working ") + String(t);
+  } else if (clSt == CL_BG) {
+    drawScene(PS_BACK, ch);
+    line = L("В фоне ", "Background ") + String(t);
+  } else {                                       // после «готово» и без дела Пип спит; без лимита — с пустыми щеками
+    drawScene(PS_REST, empty ? 0 : ch, empty);
+    line = empty ? L("Сплю до ", "Asleep till ") + clockStr(sessionReset) : left <= 20 && (frame / 240) % 2 ? L("Щёки худеют", "Getting thin") : L("Отдыхаю", "Resting");
+  }
   cv.setTextSize(1);
   cv.fillRoundRect(130, 22, 106, 24, 8, C_TRACK);
   cv.fillTriangle(131, 32, 131, 40, 123, 41, C_TRACK);
@@ -160,8 +171,10 @@ void renderPip() {
   cv.setFont(&FONT_SM);
   cv.setTextColor(C_TEXT);
   cv.drawString(L("сброс ", "reset ") + (rest ? hm(rest) : String("--:--")), 134, 105);
-  cv.setTextColor(C_DIM);
-  cv.drawString(L("неделя ", "week ") + String((int)roundf(shownWeek)) + "%", 134, 121);
+  // компьютер на связи, но лимиты не обновились: состояние Claude показываем, а причину пишем снизу
+  bool trouble = !lost && err.length() > 0;
+  cv.setTextColor(trouble ? C_RED : C_DIM);
+  cv.drawString(trouble ? fitLine(err, 102) : L("неделя ", "week ") + String((int)roundf(shownWeek)) + "%", 134, 121);
 }
 
 // ---------- PC: нагрузка компьютера ----------
@@ -294,19 +307,11 @@ void drawOverlay() {
 }
 
 // ---------- сигналы Claude на весь экран ----------
-String fitLine(String s, int width) {
-  while (s.length() && cv.textWidth(s) > width) {
-    int n = s.length() - 1;
-    while (n > 0 && (s[n] & 0xC0) == 0x80) n--;
-    s.remove(n);
-  }
-  return s;
-}
 
 void drawBackground() {
   cv.fillScreen(C_BG);
   drawBattery(236, 4, C_TEXT, C_DIM, false);
-  drawDesk(shownLeft / 100);
+  drawScene(PS_BACK, shownLeft / 100);
   cv.setTextSize(1);
   cv.setFont(&FONT_CYR);
   cv.setTextDatum(middle_left);
@@ -353,10 +358,10 @@ void drawSignal(bool wait) {
   if (wait) cv.drawString(L("ответа!", "you!"), 134, 76);
   cv.setFont(&FONT_SM);
   cv.setTextColor(wait ? (uint32_t)0x5A3808 : C_DIM);
-  cv.drawString(fitLine(clProject, 102), 135, 100);
-  if (!wait && clSec > 0) {
+  cv.drawString(fitLine(wait ? clProject : doneProject, 102), 135, 100);
+  if (!wait && doneSec > 0) {
     char b[16];
-    snprintf(b, sizeof(b), "%ld:%02ld", clSec / 60, clSec % 60);
+    snprintf(b, sizeof(b), "%ld:%02ld", doneSec / 60, doneSec % 60);
     cv.drawString(L("за ", "in ") + String(b), 135, 80);
   }
 }

@@ -8,7 +8,7 @@
 // Кнопка питания, держать  — выключить, с отсчётом 3-2-1
 // Первое нажатие на погасший экран или сигнал только будит и закрывает его.
 //
-// Файлы: pip.h — персонаж, screens.h — экраны, sound.h — сигналы, ask.h — ответ на запрос разрешения, menu.h — меню, portal.h — Wi-Fi с телефона, usb.h — настройка из установщика.
+// Файлы: pip.h — персонаж, scenes.h — его сценки, screens.h — экраны, sound.h — сигналы, ask.h — ответ на запрос разрешения, menu.h — меню, portal.h — Wi-Fi с телефона, usb.h — настройка из установщика.
 
 #include <M5Unified.h>
 #include <U8g2lib.h>   // только шрифт с кириллицей
@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.6";
+const char* FW = "3.7";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -50,6 +50,7 @@ String err = "";
 // настройки из панели (запоминаются в стике)
 int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
+int  cfgPip = 0, cfgParty = 10;       // набор сценок и сколько секунд Пип радуется
 int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
@@ -58,7 +59,9 @@ enum { CL_IDLE, CL_WORK, CL_WAIT, CL_DONE, CL_BG };
 int  clSt = CL_IDLE, clBg = 0;
 long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1, lastUac = -1, lastBg = -1;
 unsigned long clAt = 0;
-String clProject;
+String clProject, doneProject;        // закончить могла и не та сессия, что сейчас на экране
+long doneSec = 0;
+unsigned long doneAt = 0;
 bool clRepeat = false;
 
 // нагрузка компьютера
@@ -668,7 +671,7 @@ void render() {
   }
   drawOverlay();
   if (evOpen[EV_WAIT]) drawSignal(true);
-  else if (evOpen[EV_DONE]) drawSignal(false);
+  else if (evOpen[EV_DONE] && millis() - evAt[EV_DONE] < cfgParty * 1000UL) drawSignal(false);
   else if (evOpen[EV_BG]) drawBackground();
   else drawToast();
   drawPowerOff();
@@ -748,6 +751,8 @@ void storeConfig() {
   prefs.putBool("ru", cfgRu);
   prefs.putInt("scr", cfgScreens);
   prefs.putInt("pcm", cfgPc);
+  prefs.putInt("pip", cfgPip);
+  prefs.putInt("party", cfgParty);
 }
 
 void applyConfig(JsonObject c) {
@@ -764,11 +769,11 @@ void applyConfig(JsonObject c) {
     JsonArray a = c[EV_KEY[e]];
     if (a.size() == 5) sig[e] = {constrain(a[0].as<int>(), 0, SOUNDS - 1), a[1], a[2], a[3], a[4]};
   }
-  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc;
+  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty;
   bool clk = c["clock"] | cfgClock, ru = c["ru"] | cfgRu;
-  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu) return;
+  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty) return;
   if (bri != cfgBri) { wakeScreen(); M5.Display.setBrightness(bri); }
-  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru;
+  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party;
   storeConfig();
   menuDirty = true;
 }
@@ -776,6 +781,7 @@ void applyConfig(JsonObject c) {
 void applyClaude(JsonObject c) {
   if (c.isNull()) return;
   String st = c["st"] | "idle";
+  int prev = clSt;
   clSt = st == "work" ? CL_WORK : st == "wait" ? CL_WAIT : st == "done" ? CL_DONE : st == "bg" ? CL_BG : CL_IDLE;
   clBg = c["bg"] | 0;
   clSec = c["sec"] | 0L;
@@ -785,10 +791,16 @@ void applyClaude(JsonObject c) {
   long w = c["wait_id"] | 0L, d = c["done_id"] | 0L;
   if (clSt != CL_WAIT) evOpen[EV_WAIT] = false;
   else if (w != lastWait) openSignal(EV_WAIT);
-  if (clSt != CL_DONE) evOpen[EV_DONE] = false;
-  else if (lastDone >= 0 && d != lastDone) openSignal(EV_DONE);
+  JsonObject fin = c["done"];
+  if (clSt == CL_DONE && prev != CL_DONE && lastDone >= 0 && (fin["ago"] | 0) < cfgParty) doneAt = max(1UL, millis());
+  if (fin.isNull()) evOpen[EV_DONE] = false;
+  else if (lastDone >= 0 && d != lastDone) {
+    doneProject = fin["project"] | "";
+    doneSec = fin["sec"] | 0L;
+    openSignal(EV_DONE);
+  }
   long g = c["bg_id"] | 0L;
-  if (clSt != CL_BG) evOpen[EV_BG] = false;
+  if (!clBg) evOpen[EV_BG] = false;
   else if (lastBg >= 0 && g != lastBg) openSignal(EV_BG);
   lastBg = g;
   lastWait = w;
@@ -934,6 +946,8 @@ void setup() {
   cfgRu = prefs.getBool("ru", true);
   cfgScreens = prefs.getInt("scr", cfgScreens);
   cfgPc = prefs.getInt("pcm", cfgPc);
+  cfgPip = constrain((int)prefs.getInt("pip", cfgPip), 0, 3);
+  cfgParty = prefs.getInt("party", cfgParty);
   serverUrl = prefs.getString("srv", "");
   cfgBri = prefs.getInt("bri", cfgBri);
   cfgDim = prefs.getInt("dim", cfgDim);
@@ -1029,7 +1043,8 @@ void loop() {
   for (int e = 0; e < EVENTS; e++) {            // повтор сигнала, пока человек не отозвался
     if (!evOpen[e]) continue;
     int rep = sig[e].repeat;
-    if (!rep && e != EV_WAIT && e != EV_UAC && millis() - evAt[e] > 8000) evOpen[e] = false;
+    unsigned long shown = e == EV_DONE ? cfgParty * 1000UL : 8000;
+    if (!rep && e != EV_WAIT && e != EV_UAC && millis() - evAt[e] > shown) evOpen[e] = false;
     else if (rep && (e != EV_WAIT || clRepeat) && millis() - evBeep[e] > rep * 1000UL) { evBeep[e] = millis(); fireSignal(e); }
   }
   if (menuPage && millis() - lastInput > 60000) menuPage = MENU_OFF;

@@ -1,24 +1,46 @@
 // Хомяк Пип: щёки — остаток лимита, колесо — работа, столбиком — нужен ответ, сон — лимит кончился
 #pragma once
 
-enum PipMood { PIP_CALM, PIP_RUN, PIP_ALERT, PIP_TIRED, PIP_SLEEP, PIP_LOST, PIP_PARTY };
+enum PipMood { PIP_CALM, PIP_RUN, PIP_ALERT, PIP_TIRED, PIP_SLEEP, PIP_LOST, PIP_PARTY, PIP_JOY };
 
 constexpr uint32_t P_FUR = 0xEBA45A, P_DARK = 0xC97A38, P_CREAM = 0xFCE6C6, P_INK = 0x23150D, P_PINK = 0xF0A0A0, P_NOSE = 0xC9566B;
 constexpr uint32_t P_WHITE = 0xFFFFFF, P_WHEEL = 0x6B4A30;
 
 float pipLookX = 0, pipLookY = 0;       // куда смотрит
+float pipChew = 0, pipEar = 0, pipRot = 0;   // жуёт, опустил уши, наклонил голову
 
 // cx, cy — центр мордочки, s — размер (1 = 104x96 точек), cheeks — 0..1
 void drawPip(float cx, float cy, float s, PipMood mood, float cheeks) {
   float t = frame * 0.12f;
   if (mood == PIP_ALERT) cx += 1.5f * sinf(frame * 1.1f);
   auto el = [&](float x, float y, float rx, float ry, uint32_t c) {
+    if (pipRot) {                                 // повёрнутый эллипс собираем из треугольников
+      float ca = cosf(pipRot), sa = sinf(pipRot);
+      auto px = [&](float u, float v) { return (int)roundf(cx + (u * ca - v * sa) * s); };
+      auto py = [&](float u, float v) { return (int)roundf(cy + (u * sa + v * ca) * s); };
+      int ox = px(x, y), oy = py(x, y), lx = px(x + rx, y), ly = py(x + rx, y);
+      for (int i = 1; i <= 20; i++) {
+        float u = x + rx * cosf(i * PI / 10), v = y + ry * sinf(i * PI / 10);
+        int nx = px(u, v), ny = py(u, v);
+        cv.fillTriangle(ox, oy, lx, ly, nx, ny, c);
+        lx = nx; ly = ny;
+      }
+      return;
+    }
     cv.fillEllipse((int)roundf(cx + x * s), (int)roundf(cy + y * s), max(1, (int)roundf(rx * s)), max(1, (int)roundf(ry * s)), c);
   };
   auto bar = [&](float x, float y, float w, float h, uint32_t c) {
+    if (pipRot) {
+      float ca = cosf(pipRot), sa = sinf(pipRot);
+      auto px = [&](float u, float v) { return (int)roundf(cx + (u * ca - v * sa) * s); };
+      auto py = [&](float u, float v) { return (int)roundf(cy + (u * sa + v * ca) * s); };
+      cv.fillTriangle(px(x, y), py(x, y), px(x + w, y), py(x + w, y), px(x + w, y + h), py(x + w, y + h), c);
+      cv.fillTriangle(px(x, y), py(x, y), px(x, y + h), py(x, y + h), px(x + w, y + h), py(x + w, y + h), c);
+      return;
+    }
     cv.fillRect((int)roundf(cx + x * s), (int)roundf(cy + y * s), max(1, (int)roundf(w * s)), max(1, (int)roundf(h * s)), c);
   };
-  float ear = (mood == PIP_ALERT ? -5 : mood == PIP_SLEEP ? 4 : 0) + (frame % 130 < 6 ? 2 : 0);
+  float ear = (mood == PIP_ALERT ? -5 : mood == PIP_SLEEP ? 4 : 0) + (frame % 130 < 6 ? 2 : 0) + pipEar;
   for (int k = -1; k <= 1; k += 2) {
     el(k * 33, -42 + ear, 16, 16, P_DARK);
     el(k * 33, -41 + ear, 8, 8, P_PINK);
@@ -32,6 +54,7 @@ void drawPip(float cx, float cy, float s, PipMood mood, float cheeks) {
   el(0, -26, 5, 9, P_DARK);
   cheeks = constrain(cheeks, 0.f, 1.f);
   float chew = mood == PIP_CALM && frame % 200 < 60 ? 1.5f * sinf(frame * 0.6f) : 0;
+  chew += pipChew;
   float crx = 10 + 19 * cheeks, cry = 8 + 16 * cheeks;
   for (int k = -1; k <= 1; k += 2) el(k * (24 + 15 * cheeks), 15 + chew * k, crx, cry, P_CREAM);
   bar(-5, 19, 4, 11, P_WHITE);                                  // зубы
@@ -45,7 +68,7 @@ void drawPip(float cx, float cy, float s, PipMood mood, float cheeks) {
   for (int k = -1; k <= 1; k += 2) {
     float x = k * 21 + pipLookX, y = -9 + pipLookY;
     if (mood == PIP_SLEEP || (blink && mood != PIP_ALERT)) { bar(x - 8, y, 16, 3, P_INK); continue; }
-    if (mood == PIP_PARTY) {                                    // глаза-дуги
+    if (mood == PIP_PARTY || mood == PIP_JOY) {                 // глаза-дуги
       for (int i = -7; i <= 7; i++) bar(x + i, y - 5 + i * i * 0.13f, 1.5f, 3.5f, P_INK);
       continue;
     }
@@ -79,4 +102,4 @@ void drawZzz(int x, int y) {
   }
 }
 
-#include "desk.h"
+#include "scenes.h"
