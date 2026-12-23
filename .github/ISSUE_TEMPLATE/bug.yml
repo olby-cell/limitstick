@@ -1,0 +1,28 @@
+name: Something doesn't work / Что-то не работает
+description: Tell us what happened. Расскажите, что случилось.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Don't post your session key. Не публикуйте session key.**"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / Что произошло и чего вы ждали?
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: LimitStick version / Версия
+      placeholder: "3.8"
+    validations: { required: true }
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device / Устройство
+      options: [M5StickC Plus2, M5StickC Plus, No stick / Без стика, Other / Другое]
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes:
+      label: Photo, screenshot or log / Фото, снимок экрана или лог

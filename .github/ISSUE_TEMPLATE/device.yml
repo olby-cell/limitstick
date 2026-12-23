@@ -1,0 +1,25 @@
+name: New device / Новое устройство
+description: Suggest a device or tell us how a port is going. Предложите устройство или расскажите, как идёт перенос.
+labels: [device]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Device and a link / Устройство и ссылка
+    validations: { required: true }
+  - type: input
+    id: screen
+    attributes:
+      label: Screen size, buttons or touch / Экран, кнопки или касания
+      placeholder: "320x240, touch"
+  - type: dropdown
+    id: role
+    attributes:
+      label: How can you help? / Чем вы можете помочь?
+      multiple: true
+      options: [I have it and can test / Есть устройство, могу проверить, I can write code / Могу писать код, Just an idea / Просто идея]
+    validations: { required: true }
+  - type: textarea
+    id: notes
+    attributes:
+      label: What have you tried? / Что уже пробовали?
