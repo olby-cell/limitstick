@@ -12,7 +12,7 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
-from config import PORT
+from config import DEMO, PORT
 
 SETTINGS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
 URL = f"http://127.0.0.1:{PORT}/hook"
@@ -85,6 +85,11 @@ class ClaudeState:
 
     def summary(self, now=None):
         now = now or time.time()
+        if DEMO:  # работает 35 с, ждёт ответа 10 с, готово 15 с
+            n, t = divmod(int(now), 60)
+            st, sec = ("work", 160 + t) if t < 35 else ("wait", t - 35) if t < 45 else ("done", 205)
+            return {"st": st, "sec": sec, "project": "online-shop", "count": 1 if st != "done" else 0,
+                    "repeat": st == "wait", "wait_id": n + (t >= 35), "done_id": n + (t >= 45)}
         ttl = {"work": WORK_TTL, "wait": WAIT_TTL, "done": DONE_TTL, "idle": 0}
         with self.lock:
             for k in [k for k, s in self.sessions.items() if now - s["touch"] > WORK_TTL]:

@@ -82,8 +82,8 @@ class Handler(BaseHTTPRequestHandler):
             default = config.SCHEMA[key][0]
             try:
                 value = raw == "1" if isinstance(default, bool) else int(raw) if isinstance(default, int) else raw
-                if key.endswith("_sound") and raw.isdigit():
-                    value = config.SOUNDS[int(raw)]
+                if isinstance(default, str) and raw.isdigit():
+                    value = config.SCHEMA[key][1][int(raw)]   # стик присылает номер варианта
                 self.settings.update({key: value})
             except (ValueError, IndexError):
                 log.warning("Стик прислал неверную настройку: %s", key[:20])
