@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.9"
+VERSION = "4.0"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -35,6 +35,7 @@ SCHEMA = {
     "week2":         (10,     (1, 50)),
     "check_updates": (True,   bool),
     "hooks":         (False,  bool),          # сигналы подключены к Claude Code, пока приложение работает
+    "phone":         (False,  bool),          # страница для телефона, меняется только через /api/phone
     "bright":        (128,    (10, 255)),
     "dim_after":     (0,      (0, 3600)),     # сек, 0 — не притухать
     "sound":         (True,   bool),

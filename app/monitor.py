@@ -249,6 +249,18 @@ class Monitor:
                 "wproj": -1 if fc["week_proj"] is None else fc["week_proj"],
                 "spark": spark(self.history.rows(now - WINDOW), cur["session_reset"], now)}
 
+    def phone(self):
+        """Ответ для телефона: только лимиты и занятие Claude, без названий проектов, адресов и данных стика."""
+        cur, fc, err, _, now = self.snapshot()
+        s, c = self.settings, self.claude.summary()
+        left = lambda k: max(0, min(100, 100 - round(cur[k + "_used"]))) if cur else None
+        eta = fc.get("eta") or 0
+        return {"now": now, "ts": int(cur["ts"]) if cur else 0, "lang": s["lang"], "demo": DEMO, "ok": not err, "error": err[0] if err else None, "stale": bool(err and cur),
+                "session_left": left("session"), "session_reset": int(cur["session_reset"] or 0) if cur else 0,
+                "week_left": left("week"), "week_reset": int(cur["week_reset"] or 0) if cur else 0, "eta": int(eta) if eta > now else 0,
+                **{k: s[k] for k in ("warn1", "warn2", "week1", "week2", "pip_set", "party_sec")},
+                "claude": {"st": c["st"], "sec": c["sec"], "count": c["count"], "done_ago": c["done"]["ago"] if c["done"] else None}}
+
     def dashboard(self):
         cur, fc, err, active, now = self.snapshot()
         st = dict(self.stick)

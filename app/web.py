@@ -1,9 +1,11 @@
-"""HTTP: панель (только с этого компьютера), данные для стика (только локальная сеть), автопоиск."""
+"""HTTP: панель (только с этого компьютера), данные для стика и страница для телефона (только локальная сеть), автопоиск."""
 import ipaddress
 import json
 import os
 import socket
+import threading
 import time
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -12,10 +14,14 @@ import autostart
 import claude
 import config
 import flasher
+import phone as phone_page
 from config import DISCOVERY_PORT, PORT, log
 from source import FetchError, KeySource
 
 PAGE = Path(__file__).with_name("panel.html")
+CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+       "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'")
+PHONE_CSP = CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'").replace("img-src data:", "img-src 'self' data:")
 RANGES = {"5h": 5 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
@@ -26,13 +32,13 @@ def is_lan(ip):
 
 
 class Handler(BaseHTTPRequestHandler):
-    monitor = settings = projects = updates = stick_update = None
+    monitor = settings = projects = updates = stick_update = phone = None
     timeout = 15
 
     def log_message(self, *a):
         pass
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+    def _send(self, code, body, ctype="application/json; charset=utf-8", csp=CSP):
         if not isinstance(body, bytes):
             body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
@@ -41,9 +47,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy",
-                         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-                         "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", csp)
         self.end_headers()
         self.wfile.write(body)
 
@@ -52,8 +56,16 @@ class Handler(BaseHTTPRequestHandler):
         return ipaddress.ip_address(self.client_address[0]).is_loopback and self.headers.get("Host", "") in HOSTS
 
     def _device(self):
-        """Адреса для стика. Стик обращается по IP и не шлёт заголовков браузера, а запросам с чужих сайтов здесь делать нечего."""
-        if not is_lan(self.client_address[0]) or self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site", "none") != "none":
+        """Адреса для стика. Браузерам здесь делать нечего: иначе чужой сайт мог бы менять настройки стика обычной картинкой.
+        По http на адрес в локальной сети браузер не шлёт Sec-Fetch-Site, поэтому узнаём его и по User-Agent.
+        На localhost шлёт, поэтому там ответ для стика можно открыть в браузере и посмотреть."""
+        h = self.headers
+        return (self._lan() and not h.get("Origin") and not h.get("Referer") and h.get("Sec-Fetch-Site", "none") == "none"
+                and ("mozilla" not in h.get("User-Agent", "").lower() or ipaddress.ip_address(self.client_address[0]).is_loopback))
+
+    def _lan(self):
+        """Запрос из локальной сети и по IP, а не по чужому имени сайта (DNS rebinding)."""
+        if not is_lan(self.client_address[0]):
             return False
         host, _, port = self.headers.get("Host", "").rpartition(":")
         try:
@@ -73,8 +85,12 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/answer":
             ok = self._device() and self.monitor.approvals.answer(q.get("id", ""), q.get("d", ""), q.get("mac", ""))
             return self._send(200 if ok else 403, {"ok": ok})
+        if url.path == "/m" or url.path.startswith("/m/"):
+            return self._phone(url.path)
         if not self._local():
             return self._send(403, {"error": "local"})
+        if url.path == "/api/phone":
+            return self._send(200, self.phone.info())
         if url.path == "/":
             return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/state":
@@ -89,6 +105,26 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, self.monitor.insights())
         if url.path == "/api/projects":
             return self._send(200, self.projects.summary())
+        self._send(404, {"error": "not_found"})
+
+    def _phone(self, path):
+        """Страница для телефона, только просмотр. Данные отдаём по ключу из ссылки, сами файлы секретов не содержат."""
+        if not self._lan():
+            return self._send(403, {"error": "lan"})
+        if path == "/m/data":            # сама страница открывается и выключенной: она объяснит, что делать
+            if not self.phone.on:
+                return self._send(403, {"error": "off"})
+            if self.headers.get("Origin") is not None or self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin"):
+                return self._send(403, {"error": "lan"})
+            if not self.phone.check(self.headers.get("X-LimitStick-Phone")):
+                return self._send(403, {"error": "token"})
+            return self._send(200, self.monitor.phone(), csp=PHONE_CSP)
+        if path == "/m":
+            return self._send(200, PAGE.with_name("phone.html").read_bytes(), "text/html; charset=utf-8", PHONE_CSP)
+        if path == "/m/pip.js":
+            return self._send(200, PAGE.with_name("pip.js").read_bytes(), "text/javascript; charset=utf-8", PHONE_CSP)
+        if path == "/m/icon.png":
+            return self._send(200, phone_page.icon_png(), "image/png", PHONE_CSP)
         self._send(404, {"error": "not_found"})
 
     def _stick_update(self):
@@ -169,7 +205,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "bad_value"})
             m.test = {"id": m.test["id"] + 1, "ev": body["ev"]}
             return self._send(200, {"ok": True})
+        if path in ("/api/phone", "/api/phone/reset"):
+            if path == "/api/phone" and not isinstance(body.get("on"), bool):
+                return self._send(400, {"error": "bad_value"})
+            try:
+                self.phone.reset() if path.endswith("/reset") else self.phone.set_enabled(body["on"])
+            except OSError as e:
+                log.warning("Доступ с телефона не изменён: %s", type(e).__name__)
+                return self._send(400, {"error": "other"})
+            return self._send(200, self.phone.info())
         if path == "/api/settings":
+            if "phone" in body:          # доступ с телефона включают только через /api/phone
+                return self._send(400, {"error": "bad_value", "field": "phone"})
             try:
                 self.settings.update(body)
             except ValueError as e:
@@ -258,11 +305,44 @@ class Server(ThreadingHTTPServer):
     flashing = staticmethod(lambda: bool(Handler.stick_update and Handler.stick_update.job["busy"]))
     on_quit = staticmethod(lambda: os._exit(0))   # пока значок в трее не готов, закрываемся сразу
     allow_reuse_address = False  # иначе Windows позволит запустить две копии на одном порту
+    LAN_MAX, IP_MAX = 48, 12     # одновременных запросов из сети: всего и с одного адреса
+
+    def __init__(self, *a):
+        self.busy, self.busy_lock = Counter(), threading.Lock()
+        super().__init__(*a)
+
+    def process_request(self, request, client_address):
+        """Одно устройство в сети не должно занять все потоки. Свой компьютер не ограничиваем: hook ждёт ответа до 10 минут."""
+        ip = client_address[0]
+        if not ipaddress.ip_address(ip).is_loopback:
+            with self.busy_lock:
+                if self.busy[ip] >= self.IP_MAX or self.busy.total() >= self.LAN_MAX:
+                    return self.shutdown_request(request)
+                self.busy[ip] += 1
+        try:
+            super().process_request(request, client_address)
+        except BaseException:        # поток не создан
+            self._release(ip)
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._release(client_address[0])
+
+    def _release(self, ip):
+        with self.busy_lock:
+            if self.busy[ip] > 1:
+                self.busy[ip] -= 1
+            else:
+                del self.busy[ip]
 
 
-def make_server(monitor, settings, projects, updates=None, stick_update=None):
+def make_server(monitor, settings, projects, updates=None, stick_update=None, phone=None):
     Handler.monitor, Handler.settings, Handler.projects = monitor, settings, projects
     Handler.updates, Handler.stick_update = updates, stick_update
+    Handler.phone = phone or phone_page.Phone(settings)
     return Server(("0.0.0.0", PORT), Handler)
 
 

@@ -25,7 +25,7 @@ if not getattr(sys, "frozen", False):
 import flasher
 from flasher import Fail, Link, find_stick, hello
 
-VERSION = "3.9"
+VERSION = "4.0"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 PAYLOAD = HERE / "payload"
 TARGET = Path(os.environ.get("LIMITSTICK_TARGET") or Path(os.environ["LOCALAPPDATA"]) / "Programs" / "LimitStick")

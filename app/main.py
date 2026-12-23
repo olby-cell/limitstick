@@ -14,6 +14,7 @@ import config
 from config import DATA, PORT, log
 from monitor import Monitor
 from flasher import StickUpdate
+from phone import draw_face
 from projects import Projects
 from updates import Updates
 from web import discovery, make_server
@@ -56,10 +57,7 @@ def icon_image(cur, err):
     k = 8
     img = Image.new("RGBA", (32 * k, 32 * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    for x, y, rx, ry, c in ((8, 6, 5, 5, "#C97A38"), (24, 6, 5, 5, "#C97A38"), (8, 6.3, 2.5, 2.5, "#F0A0A0"), (24, 6.3, 2.5, 2.5, "#F0A0A0"),
-                            (16, 14, 13, 11, "#EBA45A"), (7.5, 18, 6.5, 5.5, "#FCE6C6"), (24.5, 18, 6.5, 5.5, "#FCE6C6"),
-                            (11, 12, 2.3, 2.3, "#23150D"), (21, 12, 2.3, 2.3, "#23150D"), (16, 16.5, 2.2, 1.6, "#C9566B")):
-        d.ellipse([(x - rx) * k, (y - ry) * k, (x + rx) * k, (y + ry) * k], fill=c)
+    draw_face(d, k)
     d.rounded_rectangle([k, 27 * k, 31 * k, 31.5 * k], 2 * k, fill="#5A4A3C")
     if cur and not err:
         left = max(0, min(100, 100 - cur["session_used"]))

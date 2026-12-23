@@ -6,7 +6,7 @@ Enthusiasts are welcome here, and new devices most of all. You don't have to wri
 
 - **M5StickC Plus:** the firmware builds but nobody has run it yet. Buttons, power off and battery are the likely trouble spots.
 - **Other boards:** M5StickS3, M5Stack Core and CoreS3, LilyGO, Waveshare, round screens.
-- **A page for phones and tablets,** so Pip works without a stick.
+- **The phone page:** checks on different phones, tablets and browsers.
 - **AMD and Intel graphics:** load and temperature. Only NVIDIA is supported now.
 - **macOS and Linux:** the app is Windows-only for now.
 
@@ -14,11 +14,12 @@ Enthusiasts are welcome here, and new devices most of all. You don't have to wri
 
 The computer does the work, the stick only shows it. The stick asks `http://<pc>:8770/usage` every few seconds and gets one JSON answer with limits, Claude's state, PC load and settings. It finds the computer by itself: it broadcasts `LIMITSTICK?` over UDP port 8771 and the app replies `LIMITSTICK:8770`. A new device needs only that, a screen and Wi-Fi.
 
-Try the answer without a stick: run `demo.bat` and open http://localhost:8770/usage.
+Try the answer without a stick: run `demo.bat` and type `localhost:8770/usage` in the browser address bar.
 
 | Path | What it is |
 |---|---|
 | `app/` | Windows app: limits, Claude state, dashboard, updates |
+| `phone.html`, `pip.js`, `phone.py`, `qr.py` in `app/` | the phone page, Pip for the browser, the link key, the QR code |
 | `firmware/limitstick/limitstick.ino` | network, buttons, settings |
 | `pip.h`, `scenes.h` | the hamster and his scenes |
 | `screens.h`, `menu.h`, `ask.h`, `sound.h` | screens, menu, answers, melodies |

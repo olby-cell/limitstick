@@ -20,6 +20,7 @@ Pip lives on an M5StickC Plus2, a pocket-sized screen with buttons. His cheeks a
 - **PC load:** NVIDIA GPU load, temperature and memory, CPU and RAM.
 - **Windows prompts:** Pip notices the "Do you want to allow this app to make changes?" window and calls you.
 - **A dashboard on your computer:** charts, tokens by project, every setting. The stick is optional.
+- **A page for your phone:** Pip, the limits, time to reset and what Claude Code is doing. Off by default, see [Phone](#phone).
 
 ![Scene sets](docs/scenes.png)
 
@@ -45,6 +46,15 @@ New versions show up in the dashboard. Nothing is downloaded or installed until 
 | Both sides together | back | |
 | Power | same as a side button | 3 s: power off |
 
+## Phone
+
+The phone page shows Pip, how much of the 5-hour and weekly limits is left, the time to reset and what Claude Code is doing. It is view only and off by default.
+
+1. In the dashboard open **Settings → Phone** and turn it on.
+2. Scan the QR code with a phone on the same Wi-Fi. You can add the page to the home screen.
+
+It works on your home Wi-Fi while the computer is on and LimitStick is running. If the page stops opening because the computer got a new address, scan the code again. If someone else has the link, replace it in the same place: the old one stops working at once. The connection is not encrypted, so use it only on networks you trust, see [Security](SECURITY.md).
+
 ## Your Claude account
 
 LimitStick can read your limits in two ways:
@@ -64,7 +74,7 @@ LimitStick has no server and no analytics. It connects to claude.ai for your lim
 | M5StickC Plus | Firmware builds, **needs someone to test it** |
 | Your device | Let's add it |
 
-**I'm glad to support enthusiasts, and I'd love help with new devices.** Have another board, a different screen or a phone you want Pip on? [Open an issue](https://github.com/olby-cell/limitstick/issues/new/choose), even if you don't write code: a photo, a test report or an idea already helps. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the firmware is put together and how to port it.
+**I'm glad to support enthusiasts, and I'd love help with new devices.** Have another board, or a different screen you want Pip on? [Open an issue](https://github.com/olby-cell/limitstick/issues/new/choose), even if you don't write code: a photo, a test report or an idea already helps. [CONTRIBUTING.md](CONTRIBUTING.md) explains how the firmware is put together and how to port it.
 
 ## Build it yourself
 
