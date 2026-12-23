@@ -23,6 +23,7 @@ import pc  # noqa: E402
 import projects  # noqa: E402
 import source  # noqa: E402
 import uac  # noqa: E402
+import updates  # noqa: E402
 import web  # noqa: E402
 from monitor import Monitor  # noqa: E402
 
@@ -144,6 +145,12 @@ class TestAlerts(unittest.TestCase):
                                   cur(91, r1, ts=NOW - 200), cur(2, r2, ts=NOW - 100), cur(81, r2, ts=NOW)])
         self.assertEqual(said, ["Осталось 18%", "Осталось 9%", "Лимит обновился", "Осталось 19%"])
 
+    def test_week_warnings(self):
+        r, w = NOW + 3600, NOW + 86400
+        said, _ = self.run_steps([cur(1, r, 70, w, NOW - 40), cur(1, r, 81, w, NOW - 30), cur(1, r, 85, w, NOW - 20), cur(1, r, 92, w, NOW - 10),
+                                  cur(1, r, 2, w + 604800, NOW - 5), cur(1, r, 80, w + 604800, NOW)])
+        self.assertEqual(said, ["Недельный лимит: осталось 19%", "Недельный лимит: осталось 8%", "Недельный лимит: осталось 20%"])
+
     def test_start_low_is_silent(self):
         self.assertEqual(self.run_steps([cur(95, NOW + 3600), cur(96, NOW + 3600, ts=NOW + 1)])[0], [])
 
@@ -173,6 +180,82 @@ class TestProjects(unittest.TestCase):
         p.scan()
         self.assertEqual(p.summary()["week"]["projects"][0], ["shop", 120, 2000])
         self.assertNotIn("секрет", repr(p.items))
+
+
+class TestUpdates(unittest.TestCase):
+    """Свой маленький ключ и поддельная страница выпусков вместо GitHub."""
+    P = 2**2203 - 1   # простые числа Мерсенна: для проверки кода подписи этого достаточно
+    Q = 2**2281 - 1
+
+    def setUp(self):
+        import hashlib
+        self.n = self.P * self.Q
+        d = pow(65537, -1, (self.P - 1) * (self.Q - 1))
+        size = (self.n.bit_length() + 7) // 8
+
+        def sign(raw):
+            tail = updates.PREFIX + hashlib.sha256(raw).digest()
+            return pow(int.from_bytes(b"\x00\x01" + b"\xff" * (size - len(tail) - 3) + b"\x00" + tail, "big"), d, self.n).to_bytes(size, "big")
+        self.sign = sign
+        self.exe = os.urandom(300_000)
+        self.files = {}
+        self.publish("9.1")
+        updates_keys = updates.verify.__defaults__
+        updates.verify.__defaults__ = ((self.n,),)
+        self.addCleanup(setattr, updates.verify, "__defaults__", updates_keys)
+
+    def publish(self, version, **bad):
+        import hashlib
+        raw = json.dumps({"app": "LimitStick", "version": version, "file": "s.exe", "size": len(self.exe),
+                          "sha256": hashlib.sha256(self.exe).hexdigest(), "notes": {"ru": "Новое"}, **bad}).encode()
+        self.files = {"update.json": raw, "update.sig": self.sign(raw), "s.exe": self.exe}
+
+    def make(self, current="3.8"):
+        u = updates.Updates(config.Settings(), current, "https://api")
+        rel = lambda: json.dumps({"assets": [{"name": k, "browser_download_url": "https://x/" + k} for k in self.files]}).encode()
+
+        def get(url, limit, progress=None, out=None):
+            b = rel() if url == "https://api" else self.files[url[10:]]
+            if len(b) > limit:
+                raise ValueError("size")
+            if progress:
+                progress(len(b))
+            return out.write(b) if out else b
+        u._get = get
+        return u
+
+    def test_good_update_is_downloaded(self):
+        u = self.make()
+        self.assertEqual(u.check()["version"], "9.1")
+        self.assertEqual(u.download().read_bytes(), self.exe)
+        self.assertFalse(u.start())       # из исходников ничего не ставим
+
+    def test_older_same_and_ten(self):
+        for v, new in (("3.7", False), ("3.8", False), ("3.8.1", True), ("3.10", True)):
+            self.publish(v)
+            self.assertEqual(bool(self.make().check()), new, v)
+
+    def test_replaced_files_are_refused(self):
+        self.files["update.json"] = self.files["update.json"].replace(b"9.1", b"9.2")
+        self.assertIsNone(self.make().check())
+        self.publish("9.1")
+        self.files["update.sig"] = os.urandom(len(self.files["update.sig"]))
+        self.assertIsNone(self.make().check())
+        self.publish("9.1")
+        u = self.make()
+        u.check()
+        self.files["s.exe"] = self.exe[:-1] + b"!"
+        with self.assertRaises(ValueError):
+            u.download()
+        self.assertEqual([f for f in (config.DATA / "update").iterdir() if f.stat().st_size], [])
+        self.publish("9.1", app="Other")
+        self.assertIsNone(self.make().check())
+
+    def test_real_keys(self):
+        self.assertEqual(len(updates.KEYS), 2)
+        self.assertTrue(all(k.bit_length() == 3072 for k in updates.KEYS))
+        with self.assertRaises(ValueError):
+            updates.Updates(config.Settings())._get("http://x", 10)
 
 
 class TestPc(unittest.TestCase):
@@ -334,6 +417,11 @@ class TestClaude(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 claude.connect_statusline()
             self.assertEqual(json.loads(claude.SETTINGS.read_text("utf-8"))["statusLine"]["command"], "mine.sh")
+            for odd in ({"hooks": {"Stop": None}}, {"hooks": []}):
+                claude.SETTINGS.write_text(json.dumps(odd), "utf-8")
+                with self.assertRaises(ValueError):
+                    claude.connect()
+                self.assertEqual(json.loads(claude.SETTINGS.read_text("utf-8")), odd)
             claude.SETTINGS.write_text("{broken", "utf-8")
             with self.assertRaises(ValueError):
                 claude.connect()
@@ -375,6 +463,11 @@ class TestWeb(unittest.TestCase):
 
     def test_foreign_requests_refused(self):
         self.assertEqual(self.call("/api/state", Host="evil.example")[0], 403)
+        for h in ({"Host": "evil.example:8791"}, {"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-origin"}):
+            self.assertEqual(self.call("/usage?bat=1&set=sound:0", **h)[0], 403, h)
+        self.assertTrue(self.s["sound"])
+        self.assertEqual(self.call("/usage", **{"Sec-Fetch-Site": "none"})[0], 200)
+        self.assertEqual(self.call("/usage", Host="192.168.1.5:8791")[0], 200)
         self.assertEqual(self.call("/api/settings", {"bright": 50})[0], 403)
         self.assertEqual(self.call("/api/settings", {"bright": 50}, **{"X-LimitStick": "1", "Host": "evil.example"})[0], 403)
         self.assertFalse(web.is_lan("8.8.8.8"))
@@ -500,6 +593,22 @@ class TestWeb(unittest.TestCase):
         finally:
             autostart.set_enabled(False)
             autostart.NAME = old
+
+    def test_flashing_blocks_quit_and_update(self):
+        class Busy:
+            job = {"busy": True}
+        web.Handler.stick_update = Busy()
+        try:
+            self.assertEqual(self.call("/api/quit", {}, **{"X-LimitStick": "1"})[0], 409)
+        finally:
+            web.Handler.stick_update = None
+
+    def test_same_version_everywhere(self):
+        import re
+        root = Path(__file__).parents[1]
+        fw = re.search(r'FW = "([\d.]+)"', (root / "firmware/limitstick/limitstick.ino").read_text("utf-8")).group(1)
+        inst = re.search(r'VERSION = "([\d.]+)"', (root / "installer/setup.py").read_text("utf-8")).group(1)
+        self.assertEqual({config.VERSION, fw, inst}, {config.VERSION})
 
     def test_pages(self):
         for p in ("/", "/api/state", "/api/history?range=7d", "/api/insights", "/api/projects", "/api/live"):

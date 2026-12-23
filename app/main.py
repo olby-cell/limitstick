@@ -9,10 +9,13 @@ import time
 import webbrowser
 from logging.handlers import RotatingFileHandler
 
+import claude
 import config
 from config import DATA, PORT, log
 from monitor import Monitor
+from flasher import StickUpdate
 from projects import Projects
+from updates import Updates
 from web import discovery, make_server
 
 URL = f"http://localhost:{PORT}/"
@@ -82,6 +85,8 @@ def run_tray(monitor, settings, httpd):
         return t("Осталось", "Left") + f" {100 - cur['session_used']:.0f}%" + tail
 
     def quit_app(icon, _):
+        if httpd.flashing():
+            return icon.notify(t("Стик обновляется. Выключить можно, когда закончится.", "The stick is updating. You can quit when it's done."), "LimitStick")
         log.info("Выключено из трея")
         icon.stop()
 
@@ -89,7 +94,7 @@ def run_tray(monitor, settings, httpd):
         Item(lambda _: status(), None, enabled=False),
         Menu.SEPARATOR,
         Item(lambda _: t("Открыть панель", "Open dashboard"), lambda: open_panel(), default=True),
-        Item(lambda _: t("Обновить сейчас", "Refresh now"), lambda: monitor.refresh()),
+        Item(lambda _: t("Обновить данные", "Refresh data"), lambda: monitor.refresh()),
         Item(lambda _: t("Уведомления", "Notifications"),
              lambda: settings.update({"notify": not settings["notify"]}), checked=lambda _: settings["notify"]),
         Item(lambda _: t("Открыть лог", "Open log"), lambda: os.startfile(LOG)),
@@ -107,7 +112,34 @@ def run_tray(monitor, settings, httpd):
     icon = pystray.Icon("limitstick", icon_image(cur, err), "LimitStick", menu)
     monitor.listeners.append(update)
     httpd.on_quit = icon.stop
+    try:                                       # выключение компьютера: успеваем убрать сигналы из Claude Code
+        icon._message_handlers[0x0011] = lambda wparam, _: 1      # выключению не мешаем
+        icon._message_handlers[0x0016] = lambda wparam, _: hooks_off(settings) if wparam else None
+    except AttributeError:
+        pass
     icon.run()
+
+
+def hooks_on(settings):
+    """Сигналы в настройках Claude Code есть, только пока приложение работает: иначе Claude сообщал бы, что ему не ответили."""
+    if config.DEMO:
+        return
+    try:
+        if claude.connected() and not settings["hooks"]:
+            settings.update({"hooks": True})      # подключали в версии до 3.8
+        if settings["hooks"]:
+            claude.connect()
+    except (OSError, ValueError, AttributeError) as e:
+        log.warning("Сигналы Claude Code не включены: %s", e)
+
+
+def hooks_off(settings):
+    if config.DEMO or not settings["hooks"]:
+        return
+    try:
+        claude.disconnect()
+    except (OSError, ValueError, AttributeError) as e:
+        log.warning("Сигналы Claude Code не отключены: %s", e)
 
 
 def main():
@@ -121,7 +153,11 @@ def main():
         return
     settings = config.Settings()
     monitor, projects = Monitor(settings), Projects()
-    httpd = make_server(monitor, settings, projects)
+    updates, stick = Updates(settings), StickUpdate(log)
+    updates.blocked, stick.blocked = lambda: stick.job["busy"], lambda: updates.job["busy"]
+    httpd = make_server(monitor, settings, projects, updates, stick)
+    httpd.cleanup = lambda: hooks_off(settings)
+    hooks_on(settings)
 
     def scan():
         while True:
@@ -131,7 +167,7 @@ def main():
                 log.exception("Журналы Claude Code")
             time.sleep(120)
 
-    for job in (httpd.serve_forever, discovery, monitor.run, monitor.pc.run, monitor.uac.run, scan):
+    for job in (httpd.serve_forever, discovery, monitor.run, monitor.pc.run, monitor.uac.run, updates.run, scan):
         threading.Thread(target=job, daemon=True).start()
     log.info("LimitStick %s: %s", config.VERSION, URL)
     if not config.DEMO and not monitor.key_source and "--quiet" not in sys.argv:
@@ -139,8 +175,10 @@ def main():
     if "--no-tray" in sys.argv:
         stop = threading.Event()
         httpd.on_quit = stop.set
-        return stop.wait()
+        stop.wait()
+        return hooks_off(settings)
     run_tray(monitor, settings, httpd)
+    hooks_off(settings)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.7"
+VERSION = "3.8"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -31,6 +31,10 @@ SCHEMA = {
     "warn1":         (20,     (5, 90)),
     "warn2":         (10,     (1, 50)),
     "warn_forecast": (True,   bool),
+    "week1":         (20,     (5, 90)),       # недельный лимит
+    "week2":         (10,     (1, 50)),
+    "check_updates": (True,   bool),
+    "hooks":         (False,  bool),          # сигналы подключены к Claude Code, пока приложение работает
     "bright":        (128,    (10, 255)),
     "dim_after":     (0,      (0, 3600)),     # сек, 0 — не притухать
     "sound":         (True,   bool),
@@ -97,8 +101,9 @@ class Settings:
                 raise ValueError(k)
         with self.lock:
             new = {**self.values, **changes}
-            if new["warn2"] >= new["warn1"]:
-                raise ValueError("warn2")
+            for lo, hi in (("warn2", "warn1"), ("week2", "week1")):
+                if new[lo] >= new[hi]:
+                    raise ValueError(lo)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(new, ensure_ascii=False, indent=2), "utf-8")
             os.replace(tmp, self.path)

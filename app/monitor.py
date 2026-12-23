@@ -21,12 +21,14 @@ TEXT = {
     "ru": {
         "reset": ("Лимит обновился", "Снова доступно {left}% на 5 часов."),
         "low": ("Осталось {left}%", "Сброс в {reset}."),
+        "week": ("Недельный лимит: осталось {left}%", "Сброс {reset}."),
         "forecast": ("Лимита не хватит", "При таком темпе закончится в {eta}, а сброс только в {reset}."),
         "cookie": ("Нужен новый session key", "Откройте панель и вставьте новый ключ."),
     },
     "en": {
         "reset": ("Limit is back", "{left}% available for the next 5 hours."),
         "low": ("{left}% left", "Resets at {reset}."),
+        "week": ("Weekly limit: {left}% left", "Resets {reset}."),
         "forecast": ("You will run out", "At this pace it ends at {eta}, but resets only at {reset}."),
         "cookie": ("New session key needed", "Open the dashboard and paste a new key."),
     },
@@ -48,6 +50,10 @@ $x.Item(1).AppendChild($tpl.CreateTextNode('{b}')) > $null
                           base64.b64encode(ps.encode("utf-16-le")).decode()], creationflags=0x08000000)
     except OSError as e:
         log.warning("Уведомление не показано: %s", e)
+
+
+def day(ts):
+    return time.strftime("%d.%m %H:%M", time.localtime(ts))
 
 
 def hhmm(ts):
@@ -164,6 +170,15 @@ class Monitor:
             self.sent -= {"warn1", "warn2", "forecast"}
             if p["session_used"] - r["session_used"] >= 30:
                 self._say("reset", left=left)
+        wleft = round(100 - r["week_used"])
+        if p and abs(r["week_reset"] - p["week_reset"]) > 120:
+            self.sent -= {"week1", "week2"}
+        for k, lower in (("week2", {"week1", "week2"}), ("week1", {"week1"})):
+            if r["week_reset"] and wleft <= self.settings[k] and k not in self.sent:
+                self.sent |= lower
+                if p:
+                    self._say("week", left=wleft, reset=day(r["week_reset"]))
+                break
         if p is None:  # запустились с низким остатком — не дёргаем сразу
             if left <= self.settings["warn1"]:
                 self.sent.add("warn1")
@@ -216,7 +231,7 @@ class Monitor:
                "test_id": self.test["id"], "test": self.test["ev"], "claude": self.claude.summary(), "uac": self.uac.summary(),
                "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
                        "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
-                       "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "ru": s["lang"] == "ru",
+                       "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "k1": s["week1"], "k2": s["week2"], "ru": s["lang"] == "ru",
                        "scr": s["screens"], "pip": config.SCHEMA["pip_set"][1].index(s["pip_set"]), "party": s["party_sec"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
                        "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit"),
                        "uac": self.signal("uac"), "bg": self.signal("bg")}}

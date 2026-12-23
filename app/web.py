@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 import autostart
 import claude
 import config
+import flasher
 from config import DISCOVERY_PORT, PORT, log
 from source import FetchError, KeySource
 
@@ -25,7 +26,7 @@ def is_lan(ip):
 
 
 class Handler(BaseHTTPRequestHandler):
-    monitor = settings = projects = None
+    monitor = settings = projects = updates = stick_update = None
     timeout = 15
 
     def log_message(self, *a):
@@ -50,24 +51,35 @@ class Handler(BaseHTTPRequestHandler):
         """Панель открывается только на самом компьютере. Проверка Host не пускает чужие сайты (DNS rebinding)."""
         return ipaddress.ip_address(self.client_address[0]).is_loopback and self.headers.get("Host", "") in HOSTS
 
+    def _device(self):
+        """Адреса для стика. Стик обращается по IP и не шлёт заголовков браузера, а запросам с чужих сайтов здесь делать нечего."""
+        if not is_lan(self.client_address[0]) or self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site", "none") != "none":
+            return False
+        host, _, port = self.headers.get("Host", "").rpartition(":")
+        try:
+            return port == str(PORT) and (host == "localhost" or bool(ipaddress.ip_address(host)))
+        except ValueError:
+            return False
+
     def do_GET(self):
         url = urlsplit(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/usage":
-            if not is_lan(self.client_address[0]):
+            if not self._device():
                 return self._send(403, {"error": "lan"})
             self._stick_seen(q)
             self._stick_settings(q.get("set", ""))
             return self._send(200, self.monitor.usage(q.get("pc") == "1"))
         if url.path == "/answer":
-            ok = is_lan(self.client_address[0]) and self.monitor.approvals.answer(q.get("id", ""), q.get("d", ""), q.get("mac", ""))
+            ok = self._device() and self.monitor.approvals.answer(q.get("id", ""), q.get("d", ""), q.get("mac", ""))
             return self._send(200 if ok else 403, {"ok": ok})
         if not self._local():
             return self._send(403, {"error": "local"})
         if url.path == "/":
             return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/state":
-            return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values, "autostart": autostart.enabled()})
+            return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values, "autostart": autostart.enabled(),
+                                    "update": self.updates.summary() if self.updates else None, "stick_update": self._stick_update()})
         if url.path == "/api/live":
             return self._send(200, {**self.monitor.live(), "hooks": claude.connected(),
                                     "paired": bool(self.monitor.approvals.key) and claude.connected(True)})
@@ -78,6 +90,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/projects":
             return self._send(200, self.projects.summary())
         self._send(404, {"error": "not_found"})
+
+    def _stick_update(self):
+        s = self.stick_update
+        return {"version": s.version(), "usb": bool(s.version() and not s.job["busy"] and flasher.find_stick()), **s.job} if s else None
 
     def _stick_settings(self, text):
         """Настройки, изменённые кнопками стика: «bright:120,wait_sound:squeak»."""
@@ -132,6 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             if not error:
                 try:
                     claude.connect()
+                    self.settings.update({"hooks": True})
                 except (OSError, ValueError):
                     error = "claude_settings"
             return self._send(400 if error else 200, {"error": error} if error else {"ok": True})
@@ -140,7 +157,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if path in ("/api/hooks/connect", "/api/hooks/disconnect") and not config.DEMO:
             try:
-                (claude.connect if path.endswith("/connect") else claude.disconnect)()
+                on = path.endswith("/connect")
+                (claude.connect if on else claude.disconnect)()
+                self.settings.update({"hooks": on})
             except (OSError, ValueError) as e:
                 log.warning("Настройки Claude Code не изменены: %s", e)
                 return self._send(400, {"error": "claude_settings"})
@@ -167,9 +186,12 @@ class Handler(BaseHTTPRequestHandler):
                 log.warning("Автозапуск не изменён: %s", e)
                 return self._send(400, {"error": "autostart"})
             return self._send(200, {"on": autostart.enabled()})
+        if path == "/api/quit" and self.server.flashing():
+            return self._send(409, {"error": "flashing"})
         if path == "/api/quit":          # установщик закрывает приложение перед обновлением
             self._send(200, {"ok": True})
             log.info("Выключено установщиком")
+            self.server.cleanup()
             return self.server.on_quit()
         if path in ("/api/statusline/connect", "/api/statusline/disconnect") and not config.DEMO:
             try:
@@ -179,6 +201,18 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 return self._send(400, {"error": "claude_settings"})
             return self._send(200, {"ok": True})
+        if path == "/api/update/check" and self.updates:
+            try:
+                return self._send(200, {"version": (self.updates.check() or {}).get("version")})
+            except Exception as e:
+                log.info("Обновления не проверены: %s", type(e).__name__)
+                return self._send(400, {"error": "net"})
+        if path == "/api/update/install" and self.updates:
+            ok = self.updates.start()
+            return self._send(200 if ok else 400, {"ok": ok})
+        if path == "/api/stick/update" and self.stick_update:
+            ok = self.stick_update.start()
+            return self._send(200 if ok else 400, {"ok": ok})
         if path == "/api/refresh":
             m.refresh()
             return self._send(200, {"ok": True})
@@ -220,12 +254,15 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    cleanup = staticmethod(lambda: None)
+    flashing = staticmethod(lambda: bool(Handler.stick_update and Handler.stick_update.job["busy"]))
     on_quit = staticmethod(lambda: os._exit(0))   # пока значок в трее не готов, закрываемся сразу
     allow_reuse_address = False  # иначе Windows позволит запустить две копии на одном порту
 
 
-def make_server(monitor, settings, projects):
+def make_server(monitor, settings, projects, updates=None, stick_update=None):
     Handler.monitor, Handler.settings, Handler.projects = monitor, settings, projects
+    Handler.updates, Handler.stick_update = updates, stick_update
     return Server(("0.0.0.0", PORT), Handler)
 
 

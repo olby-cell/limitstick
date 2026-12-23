@@ -1,4 +1,4 @@
 @echo off
-REM Stops LimitStick (same as "Quit" in the tray menu)
-for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":8770 " ^| findstr "LISTENING"') do taskkill /PID %%p /F
+REM Closes LimitStick (same as "Quit" in the tray menu)
+curl -s -m 5 -X POST -H "X-LimitStick: 1" -d "{}" http://127.0.0.1:8770/api/quit
 timeout /t 2 >nul

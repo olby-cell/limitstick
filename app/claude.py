@@ -6,7 +6,6 @@
 import ctypes
 import json
 import os
-import shutil
 import sys
 import threading
 import time
@@ -149,14 +148,23 @@ class ClaudeState:
 
 
 # ---------- подключение к Claude Code ----------
-def _read():
-    try:
-        data = json.loads(SETTINGS.read_text("utf-8-sig") or "{}")
-    except FileNotFoundError:
-        return {}
-    if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
+def _parse(text):
+    data = json.loads(text or "{}")
+    hooks = data.get("hooks", {}) if isinstance(data, dict) else None
+    if not isinstance(hooks, dict) or not all(isinstance(v, list) for v in hooks.values()):
         raise ValueError("settings.json")
     return data
+
+
+def _text():
+    try:
+        return SETTINGS.read_text("utf-8-sig")
+    except FileNotFoundError:
+        return ""
+
+
+def _read():
+    return _parse(_text())
 
 
 def _is_ours(h):
@@ -180,13 +188,26 @@ def _without_ours(data):
     return {**out, "hooks": hooks} if hooks else out
 
 
-def _write(data):
-    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    if SETTINGS.exists():
-        shutil.copy2(SETTINGS, SETTINGS.with_name("settings.before-limitstick.json"))
-    tmp = SETTINGS.with_name("settings.limitstick.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
-    os.replace(tmp, SETTINGS)
+def _change(func):
+    """Меняет настройки, не теряя чужих правок: если файл успели изменить, начинаем заново. Без нужды файл не трогаем."""
+    for _ in range(5):
+        text = _text()
+        data = _parse(text)
+        new = func(data)
+        if new == data:
+            return
+        target = SETTINGS.resolve()                      # файл может быть ссылкой, сохраняем её
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copy = SETTINGS.with_name("settings.before-limitstick.json")
+        if text and not copy.exists():                   # настройки, какими они были до LimitStick
+            copy.write_text(text, "utf-8")
+        tmp = target.with_name("settings.limitstick.tmp")
+        tmp.write_text(json.dumps(new, ensure_ascii=False, indent=2), "utf-8")
+        if _text() == text:
+            return os.replace(tmp, target)
+        tmp.unlink()
+        time.sleep(0.2)
+    raise OSError("settings.json занят")
 
 
 def connected(answers=False):
@@ -199,21 +220,23 @@ def connected(answers=False):
                for e in EVENTS)
 
 
-def connect():
-    """Добавляет наши hooks в настройки Claude Code. Чужие настройки не меняются, рядом остаётся копия."""
-    data = _without_ours(_read())
-    hooks = data.setdefault("hooks", {})
+def _with_ours(data):
+    data = _without_ours(data)
+    hooks = dict(data.get("hooks", {}))
     for event, matcher in EVENTS.items():
         ours = {"hooks": [{"type": "http", "url": URL, "timeout": 600 if event == "PermissionRequest" else 3, "headers": {"X-LimitStick": "1"}}]}
-        hooks.setdefault(event, []).append({"matcher": matcher, **ours} if matcher else ours)
-    _write(data)
+        hooks[event] = [*hooks.get(event, []), {"matcher": matcher, **ours} if matcher else ours]
+    return {**data, "hooks": hooks}
+
+
+def connect():
+    """Добавляет наши hooks в настройки Claude Code. Чужие настройки не меняются, рядом остаётся копия."""
+    if not connected(True):
+        _change(_with_ours)
 
 
 def disconnect():
-    data = _read()
-    clean = _without_ours(data)
-    if clean != data:
-        _write(clean)
+    _change(_without_ours)
 
 
 # ---------- лимиты без ключа: строка состояния Claude Code ----------
@@ -231,14 +254,12 @@ def _our_statusline(data):
 
 
 def connect_statusline():
-    data = _read()
-    if data.get("statusLine") and not _our_statusline(data):
-        raise FileExistsError("statusLine")     # у человека уже своя строка состояния
-    _write({**data, "statusLine": {"type": "command", "command": _statusline_command()}})
+    def add(data):
+        if data.get("statusLine") and not _our_statusline(data):
+            raise FileExistsError("statusLine")     # у человека уже своя строка состояния
+        return {**data, "statusLine": {"type": "command", "command": _statusline_command()}}
+    _change(add)
 
 
 def disconnect_statusline():
-    data = _read()
-    if _our_statusline(data):
-        del data["statusLine"]
-        _write(data)
+    _change(lambda data: {k: v for k, v in data.items() if k != "statusLine"} if _our_statusline(data) else data)
