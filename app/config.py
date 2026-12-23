@@ -32,7 +32,7 @@ SCHEMA = {
     "warn2":         (10,     (1, 50)),
     "warn_forecast": (True,   bool),
     "bright":        (128,    (10, 255)),
-    "dim_after":     (45,     (0, 3600)),     # сек, 0 — не притухать
+    "dim_after":     (0,      (0, 3600)),     # сек, 0 — не притухать
     "sound":         (True,   bool),
     "volume":        (255,    (0, 255)),
     "quiet_from":    (23,     (0, 23)),

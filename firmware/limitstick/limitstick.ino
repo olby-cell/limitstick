@@ -47,7 +47,7 @@ unsigned long fetchedAtMs = 0, lastInput = 0;
 String err = "";
 
 // настройки из панели (запоминаются в стике)
-int  cfgBri = 128, cfgDim = 45, cfgVol = 255, cfgW1 = 20, cfgW2 = 10;
+int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true;
 int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
