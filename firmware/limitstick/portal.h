@@ -82,6 +82,8 @@ void setupPortal() {
     if (M5.BtnPWR.wasClicked()) shutdown(L("Пока!", "Bye!"));
     char k = serialKey();
     if (k == 'S') screenshot();
+    if (k == 'K') readPairKey();
+    if (handleUsb(k, true)) started = millis();
     if (M5.BtnA.wasClicked() || k == 'X') ESP.restart();   // отмена
     bool joined = WiFi.softAPgetStationNum() > 0;
     if (joined) { if (millis() - started > 60000) started = millis() - 60000; }

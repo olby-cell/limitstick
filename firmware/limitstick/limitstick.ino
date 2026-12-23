@@ -1,5 +1,5 @@
-// LimitStick — M5StickC Plus2
-// Плата: M5StickCPlus2. Библиотеки: M5Unified, ArduinoJson, U8g2
+// LimitStick — M5StickC Plus и Plus2
+// Плата: M5StickCPlus2 или M5StickCPlus (Partition Scheme: Huge APP). Библиотеки: M5Unified, ArduinoJson, U8g2
 //
 // Нижняя боковая кнопка    — следующий экран, в меню вниз
 // Верхняя боковая кнопка   — предыдущий экран, в меню вверх (меняются местами при перевороте)
@@ -8,7 +8,7 @@
 // Кнопка питания, держать  — выключить, с отсчётом 3-2-1
 // Первое нажатие на погасший экран или сигнал только будит и закрывает его.
 //
-// Файлы: pip.h — персонаж, screens.h — экраны, sound.h — сигналы, ask.h — ответ на запрос разрешения, menu.h — меню, portal.h — Wi-Fi с телефона.
+// Файлы: pip.h — персонаж, screens.h — экраны, sound.h — сигналы, ask.h — ответ на запрос разрешения, menu.h — меню, portal.h — Wi-Fi с телефона, usb.h — настройка из установщика.
 
 #include <M5Unified.h>
 #include <U8g2lib.h>   // только шрифт с кириллицей
@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.3";
+const char* FW = "3.4";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -703,6 +703,7 @@ void shutdown(const char* why) {
   M5.Power.powerOff();
 }
 
+#include "usb.h"
 #include "portal.h"
 
 // ---------- ответ компьютера ----------
@@ -955,6 +956,7 @@ void handleButtons() {
 
 void handleSerial() {
   char k = serialKey();
+  if (handleUsb(k, false)) return;
   if (k == 'S') screenshot();
   else if (k >= '0' && k <= '9') setStyle(k - '0');
   else if (k == 'W') setupPortal();
