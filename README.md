@@ -22,7 +22,7 @@ Pip lives on an M5StickC Plus2, a pocket-sized screen with buttons. His cheeks a
 - **PC load:** NVIDIA GPU load, temperature and memory, CPU and RAM.
 - **Windows prompts:** Pip notices the "Do you want to allow this app to make changes?" window and calls you.
 - **A dashboard on your computer:** charts, tokens by project, every setting. The stick is optional.
-- **A page for your phone:** Pip, the limits, time to reset and what Claude Code is doing. Off by default, see [Phone](#phone).
+- **A page for your phone:** Pip, the limits, charts, projects, computer load, the stick and its settings. Off by default, see [Phone](#phone).
 
 ![Scene sets](docs/scenes.png)
 
@@ -50,14 +50,16 @@ New versions show up in the dashboard. Nothing is downloaded or installed until 
 
 ## Phone
 
-The phone page shows Pip, how much of the 5-hour and weekly limits is left, the time to reset and what Claude Code is doing. It is view only and off by default.
+The phone page has six tabs: Home with Pip, the limits and what Claude Code is doing, then Charts, Projects, Computer, Stick and Settings. From it you can refresh the limits, find the stick, send it a message, test its signals and change settings. The page is off by default.
 
-<p align="center"><img src="docs/phone.png" width="560" alt="The phone page in light and dark themes, sample data"></p>
+To only look, turn off **Allow buttons and settings from the phone** in the dashboard. Your session key, answers to permission requests, updates and quitting LimitStick are never available from the phone.
+
+<p align="center"><img src="docs/phone.png" width="720" alt="The phone page: home, charts and computer tabs, sample data"></p>
 
 1. In the dashboard open **Settings → Phone** and turn it on.
 2. Scan the QR code with a phone on the same Wi-Fi. You can add the page to the home screen.
 
-It works on your home Wi-Fi while the computer is on and LimitStick is running. If the page stops opening because the computer got a new address, scan the code again. If someone else has the link, replace it in the same place: the old one stops working at once. The connection is not encrypted, so use it only on networks you trust, see [Security](SECURITY.md). Home screen icons, messages and what to do when the page does not open: [phone guide](docs/PHONE.md).
+It works on your home Wi-Fi while the computer is on and LimitStick is running. If the page stops opening because the computer got a new address, scan the code again. If someone else has the link, replace it in the same place: the old one stops working at once. The data is encrypted with the key from the link, but the page itself loads over plain HTTP, so use it only on networks you trust, see [Security](SECURITY.md). Home screen icons, messages and what to do when the page does not open: [phone guide](docs/PHONE.md).
 
 ## Your Claude account
 

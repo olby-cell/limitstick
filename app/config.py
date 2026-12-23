@@ -36,6 +36,7 @@ SCHEMA = {
     "check_updates": (True,   bool),
     "hooks":         (False,  bool),          # сигналы подключены к Claude Code, пока приложение работает
     "phone":         (False,  bool),          # страница для телефона, меняется только через /api/phone
+    "phone_control": (True,   bool),          # менять настройки и управлять стиком с телефона, тоже только через /api/phone
     "bright":        (128,    (10, 255)),
     "dim_after":     (0,      (0, 3600)),     # сек, 0 — не притухать
     "sound":         (True,   bool),
@@ -67,6 +68,9 @@ for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("li
 # это можно менять кнопками стика; ключ и источник данных по сети не меняются
 STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "pip_set", "party_sec", "stop_when_here", "lang"} | {
     k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit", "uac", "bg")}
+
+# это видно и меняется с телефона
+PHONE_KEYS = STICK_KEYS | {"notify", "warn1", "warn2", "week1", "week2", "warn_forecast", "done_min", "quiet_from", "quiet_to"}
 
 
 def _valid(rule, value):

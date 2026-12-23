@@ -19,7 +19,7 @@ Try the answer without a stick: run `demo.bat` and type `localhost:8770/usage` i
 | Path | What it is |
 |---|---|
 | `app/` | Windows app: limits, Claude state, dashboard, updates |
-| `phone.html`, `pip.js`, `phone.py`, `qr.py` in `app/` | the phone page, Pip for the browser, the link key, the QR code |
+| `phone.html`, `m/*.js`, `pip.js`, `phone.py`, `qr.py` in `app/` | the phone page and its tabs, Pip for the browser, the encrypted exchange, the QR code |
 | `firmware/limitstick/limitstick.ino` | network, buttons, settings |
 | `pip.h`, `scenes.h` | the hamster and his scenes |
 | `screens.h`, `menu.h`, `ask.h`, `sound.h` | screens, menu, answers, melodies |

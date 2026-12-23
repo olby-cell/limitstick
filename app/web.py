@@ -22,7 +22,9 @@ PAGE = Path(__file__).with_name("panel.html")
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'")
 PHONE_CSP = CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'").replace("img-src data:", "img-src 'self' data:")
-RANGES = {"5h": 5 * 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+PHONE_FILES = {f"/m/{n}.js": PAGE.parent / "m" / f"{n}.js" for n in ("net", "ui", "charts", "projects", "pc", "stick", "settings")}
+PHONE_FILES["/m/pip.js"] = PAGE.with_name("pip.js")
+PHONE_BODY = 8192                # самый длинный запрос с телефона
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 
@@ -100,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {**self.monitor.live(), "hooks": claude.connected(),
                                     "paired": bool(self.monitor.approvals.key) and claude.connected(True)})
         if url.path == "/api/history":
-            return self._send(200, self.monitor.history.series(RANGES.get(q.get("range"), 86400)))
+            return self._send(200, self.monitor.history.series(phone_page.RANGES.get(q.get("range"), 86400)))
         if url.path == "/api/insights":
             return self._send(200, self.monitor.insights())
         if url.path == "/api/projects":
@@ -108,24 +110,43 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not_found"})
 
     def _phone(self, path):
-        """Страница для телефона, только просмотр. Данные отдаём по ключу из ссылки, сами файлы секретов не содержат."""
+        """Файлы страницы для телефона. Секретов в них нет, поэтому открываются и с выключенным доступом: страница объяснит, что делать."""
         if not self._lan():
             return self._send(403, {"error": "lan"})
-        if path == "/m/data":            # сама страница открывается и выключенной: она объяснит, что делать
-            if not self.phone.on:
-                return self._send(403, {"error": "off"})
-            if self.headers.get("Origin") is not None or self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin"):
-                return self._send(403, {"error": "lan"})
-            if not self.phone.check(self.headers.get("X-LimitStick-Phone")):
-                return self._send(403, {"error": "token"})
-            return self._send(200, self.monitor.phone(), csp=PHONE_CSP)
         if path == "/m":
             return self._send(200, PAGE.with_name("phone.html").read_bytes(), "text/html; charset=utf-8", PHONE_CSP)
-        if path == "/m/pip.js":
-            return self._send(200, PAGE.with_name("pip.js").read_bytes(), "text/javascript; charset=utf-8", PHONE_CSP)
+        if path in PHONE_FILES:
+            try:
+                return self._send(200, PHONE_FILES[path].read_bytes(), "text/javascript; charset=utf-8", PHONE_CSP)
+            except FileNotFoundError:
+                return self._send(404, {"error": "not_found"})
         if path == "/m/icon.png":
             return self._send(200, phone_page.icon_png(), "image/png", PHONE_CSP)
         self._send(404, {"error": "not_found"})
+
+    def _phone_api(self):
+        """Запросы страницы для телефона: зашифрованы и подписаны ключом из ссылки."""
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = -1
+        # немного лишнего дочитываем, иначе Windows оборвёт соединение раньше, чем телефон прочитает ответ
+        raw = self.rfile.read(min(size, 65536)) if size > 0 else b""
+        origin = self.headers.get("Origin")
+        if not self._lan() or origin not in (None, "http://" + self.headers["Host"]):
+            return self._send(403, {"error": "lan"})
+        if not self.phone.on:
+            return self._send(403, {"error": "off"})
+        try:
+            if not 0 < size <= PHONE_BODY or self.headers.get_content_type() != "application/json":
+                raise ValueError
+            body = json.loads(raw)
+            if not isinstance(body, dict):
+                raise ValueError
+        except (ValueError, RecursionError):
+            return self._send(400, {"error": "bad_request"})
+        code, out = self.phone.handle(body, self.monitor, self.projects)
+        self._send(code, out, csp=PHONE_CSP)
 
     def _stick_update(self):
         s = self.stick_update
@@ -159,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
                               "screen": q.get("scr", "")[:12]}
 
     def do_POST(self):
+        if urlsplit(self.path).path == "/m/api":
+            return self._phone_api()
         # X-LimitStick не может поставить обычная форма с чужого сайта
         if not self._local() or self.headers.get("X-LimitStick") != "1":
             return self._send(403, {"error": "local"})
@@ -201,22 +224,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "claude_settings"})
             return self._send(200, {"ok": True})
         if path == "/api/stick/test":
-            if body.get("ev") not in ("wait", "done", "limit", "uac", "bg"):
+            if body.get("ev") not in phone_page.EVENTS:
                 return self._send(400, {"error": "bad_value"})
-            m.test = {"id": m.test["id"] + 1, "ev": body["ev"]}
+            m.send_test(body["ev"])
             return self._send(200, {"ok": True})
         if path in ("/api/phone", "/api/phone/reset"):
-            if path == "/api/phone" and not isinstance(body.get("on"), bool):
+            changes = {k: body[k] for k in ("on", "control") if k in body}
+            if path == "/api/phone" and not (changes and all(isinstance(v, bool) for v in changes.values())):
                 return self._send(400, {"error": "bad_value"})
             try:
-                self.phone.reset() if path.endswith("/reset") else self.phone.set_enabled(body["on"])
+                self.phone.reset() if path.endswith("/reset") else self.phone.set_enabled(**changes)
             except OSError as e:
                 log.warning("Доступ с телефона не изменён: %s", type(e).__name__)
                 return self._send(400, {"error": "other"})
             return self._send(200, self.phone.info())
         if path == "/api/settings":
-            if "phone" in body:          # доступ с телефона включают только через /api/phone
-                return self._send(400, {"error": "bad_value", "field": "phone"})
+            for k in ("phone", "phone_control"):     # доступ с телефона включают только через /api/phone
+                if k in body:
+                    return self._send(400, {"error": "bad_value", "field": k})
             try:
                 self.settings.update(body)
             except ValueError as e:
@@ -271,13 +296,13 @@ class Handler(BaseHTTPRequestHandler):
             m.refresh()
             return self._send(200, {"ok": True})
         if path == "/api/stick/ping":
-            m.ping += 1
+            m.send_ping()
             return self._send(200, {"ok": True})
         if path == "/api/stick/message":
             text = " ".join(str(body.get("text", "")).split())[:80]
             if not text:
                 return self._send(400, {"error": "empty"})
-            m.msg = {"id": m.msg["id"] + 1, "text": text}
+            m.send_message(text)
             return self._send(200, {"ok": True})
         self._send(404, {"error": "not_found"})
 

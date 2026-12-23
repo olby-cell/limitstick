@@ -18,89 +18,226 @@
 :root{
   color-scheme:light dark;
   --bg:#f4f1ec;--card:#fffdfa;--line:#e2dcd2;--track:#e9e3d9;--ink:#211f1c;--dim:#6b655c;
-  --accent:#a85b12;--good:#14804f;--warn:#a65f00;--bad:#c4333b;--on-accent:#fff;
+  --accent:#a85b12;--accent-soft:#a85b121c;--good:#14804f;--warn:#a65f00;--bad:#c4333b;--on-accent:#fff;--on-bad:#fff;
+  --nav:64px;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-top,0px);
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#120d09;--card:#1c1510;--line:#33281f;--track:#33281f;--ink:#f8efe3;--dim:#b39f8c;
-  --accent:#eba45a;--good:#3ddc97;--warn:#ffb547;--bad:#ff7378;--on-accent:#1a0f0a;
+  --accent:#eba45a;--accent-soft:#eba45a26;--good:#3ddc97;--warn:#ffb547;--bad:#ff7378;--on-accent:#1a0f0a;--on-bad:#1a0f0a;
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;display:grid;gap:12px;align-content:start;
-  padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
-h1,h2,p{margin:0}
-h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding:72px 0 88px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+h1{font-size:19px;line-height:1.25;font-weight:680;letter-spacing:-.01em}h1:focus{outline:none}
 h2{font-size:15px;font-weight:650}
-.top{text-align:center;min-width:0;position:relative}
+h3{font-size:14px;font-weight:650}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- каркас: шапка, содержимое, вкладки ---------- */
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid transparent}
+.top.moved{border-bottom-color:var(--line)}
+.top>div{display:flex;align-items:center;gap:10px;max-width:600px;min-height:60px;margin:0 auto;padding:calc(6px + var(--st)) calc(8px + var(--sr)) 6px calc(16px + var(--sl))}
+.top .who{flex:1;min-width:0}
+#status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;min-height:19px}
+#status::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--dim)}
+#status.good::before{background:var(--good)}#status.warn::before{background:var(--warn)}#status.bad::before{background:var(--bad)}
+#status span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;font-weight:650;border-radius:6px;padding:2px 8px;background:var(--accent);color:var(--on-accent)}
+main{max-width:600px;margin:0 auto;display:grid;gap:12px;align-content:start;padding:4px calc(16px + var(--sr)) calc(var(--nav) + var(--sb) + 20px) calc(16px + var(--sl))}
+.panel{display:grid;gap:12px;align-content:start;min-width:0}
+.panel>*,.cards>*{min-width:0}
+.cards{display:grid;gap:12px;align-content:start;min-width:0}
+nav{position:fixed;z-index:6;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:0 calc(3px + var(--sr)) var(--sb) calc(3px + var(--sl))}
+nav>div{display:flex;max-width:600px;margin:0 auto}
+nav button{flex:1 1 0;min-width:0;height:var(--nav);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;border:0;background:none;color:var(--dim);font:inherit;font-size:11px;line-height:1.2;font-weight:560;letter-spacing:-.02em;cursor:pointer}
+nav button span{white-space:nowrap}
+nav button i{display:flex;padding:3px 12px;border-radius:14px}
+nav button[aria-current]{color:var(--accent);font-weight:680}
+nav button[aria-current] i{background:var(--accent-soft)}
+nav button:focus-visible{outline-offset:-3px;border-radius:12px}
+@media (max-width:359px){nav button{font-size:10px;letter-spacing:-.025em}nav button i{padding:3px 9px}}
+
+/* ---------- общие классы для всех вкладок ---------- */
+.ico{width:22px;height:22px;flex:none;display:block}
+.dim{color:var(--dim)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.grow{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.head{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+.card>.head:not(:last-child){margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bar{height:8px;border-radius:7px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:7px;background:var(--accent);transition:width .4s}
+.bar.good i,.bar.warn i,.bar.bad i{background:currentColor}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;font:inherit;font-weight:600;line-height:1.25;color:var(--ink);background:var(--card);border:1px solid var(--dim);border-radius:10px;cursor:pointer;touch-action:manipulation}
+.btn .ico{width:20px;height:20px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:var(--on-bad)}
+.btn.icon{width:44px;padding:0;border-color:transparent;background:transparent}
+.btn:active:not(:disabled){filter:brightness(.92)}
+.btn:disabled{cursor:default;color:var(--dim);background:var(--track);border-color:var(--track)}
+.btn.icon:disabled{background:transparent;border-color:transparent}
+.btn[aria-busy=true] .ico{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;padding:2px;background:var(--bg)}
+.seg button{flex:1 1 0;min-width:0;min-height:44px;padding:4px 6px;font:inherit;font-size:15px;line-height:1.2;color:var(--dim);background:none;border:0;border-radius:10px;cursor:pointer}
+.seg button.on,.seg button[aria-checked=true],.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--ink);font-weight:650}
+.seg+.seg{margin-top:8px}
+.seg{flex:1 1 100%}.seg button{white-space:nowrap}
+.field,.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+.field>span,.toggle>span{flex:1;min-width:0}
+.toggle{cursor:pointer}
+.field select,.field input,input[type=text]{font:inherit;font-size:16px;color:inherit;min-height:44px;max-width:100%;padding:8px 10px;background-color:var(--bg);border:1px solid var(--dim);border-radius:10px}
+.field select{max-width:58%}
+.toggle input{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:50px;height:30px;margin:0;border-radius:15px;border:1px solid var(--dim);background:var(--track);cursor:pointer;transition:background .15s}
+.toggle input::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:var(--dim);transition:transform .15s}
+.toggle input:checked{background:var(--accent);border-color:var(--accent)}
+.toggle input:checked::after{transform:translateX(20px);background:var(--on-accent)}
+.toggle input:disabled,.slider input:disabled,.field select:disabled{opacity:.5;cursor:default}
+.slider{padding:6px 0}
+.slider .row{justify-content:space-between;flex-wrap:nowrap}
+.slider output{font-weight:650;flex:none}
+.slider input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+.slider input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,var(--accent) var(--p,0%),var(--track) var(--p,0%))}
+.slider input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--accent);border:3px solid var(--card);box-shadow:0 0 0 1px var(--accent)}
+.slider input::-moz-range-track{height:8px;border-radius:4px;background:var(--track)}
+.slider input::-moz-range-progress{height:8px;border-radius:4px;background:var(--accent)}
+.slider input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid var(--card);box-shadow:0 0 0 1px var(--accent)}
+.meter .row{justify-content:space-between;flex-wrap:nowrap;margin-bottom:6px}
+.meter.off{color:var(--dim)}
+.list{display:grid;min-width:0}
+.list>*+*{border-top:1px solid var(--line)}
+.empty{padding:28px 10px;text-align:center;color:var(--dim)}
+.plot{position:relative;min-width:0}
+.plot svg{display:block;max-width:100%}
+.plot text{fill:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.skeleton{min-height:96px;border-radius:14px;background:var(--track);animation:wait 1.4s ease-in-out infinite alternate}
+@keyframes wait{to{opacity:.5}}
+.toasts{position:fixed;z-index:9;left:calc(16px + var(--sl));right:calc(16px + var(--sr));bottom:calc(var(--nav) + var(--sb) + 12px);display:flex;justify-content:center;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:10px;max-width:440px;padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:15px;line-height:1.35;box-shadow:0 4px 18px #0004}
+.toast.good,.toast.warn,.toast.bad{color:var(--bg)}
+
+/* ---------- главная ---------- */
+.hero{text-align:center;min-width:0}
 #pip{width:198px;max-width:100%;min-height:136px;margin:0 auto;display:flex;align-items:center;justify-content:center}
 #pip>svg{width:112px;height:112px}
-.claude{font-size:21px;line-height:1.3;font-weight:650;margin-top:6px;overflow-wrap:anywhere}
-.sub{min-height:23px}
-.tag{font-size:12px;font-weight:650;border-radius:6px;padding:2px 8px;background:var(--accent);color:var(--on-accent)}
-#demo{position:absolute;right:0;top:4px}
-.dim{color:var(--dim)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
-.num,.sub,.when{font-variant-numeric:tabular-nums}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
-.cards{display:grid;gap:12px;align-content:start;min-width:0}
-.head{display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+.claude{font-size:21px;line-height:1.3;font-weight:650;margin-top:4px;overflow-wrap:anywhere}
+.sub{min-height:23px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.when{font-variant-numeric:tabular-nums}
 .state{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:620}
 .state svg{width:16px;height:16px;flex:none}
-.num{font-size:68px;line-height:1.05;font-weight:680;letter-spacing:-.03em;margin-top:6px}
-.num small{font-size:.45em;font-weight:600;letter-spacing:0}
-.num span+small+small{font-size:16px;font-weight:400;color:var(--dim);margin-left:8px}
-#week .num{font-size:36px}
-.bar{height:14px;border-radius:7px;background:var(--track);overflow:hidden;margin:10px 0}
-#week .bar{height:10px}
-.bar i{display:block;height:100%;width:0;border-radius:7px;background:currentColor;transition:width .4s}
-.fore{margin-top:8px;font-weight:600}
-.old .num,.old .bar{color:var(--dim)}
+.card.lim>.head{margin:0}
+.huge{font-size:64px;line-height:1.05;font-weight:680;letter-spacing:-.03em;margin-top:4px;font-variant-numeric:tabular-nums}
+.huge small{font-size:.45em;font-weight:600;letter-spacing:0}
+.huge span+small+small{font-size:16px;font-weight:400;color:var(--dim);margin-left:8px}
+#week .huge{font-size:36px}
+.lim .bar{height:14px;margin:10px 0}#week .bar{height:10px}
+.lim .bar i{background:currentColor}
+.fore{margin-top:8px}.fore.warn{font-weight:600}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.facts div{display:flex;flex-direction:column;justify-content:space-between}
+.facts dt{font-size:13px;color:var(--dim)}.facts dd{margin:0;font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.old .huge,.old .bar{color:var(--dim)}
+.link{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px 12px 16px;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.link>.ico{color:var(--accent)}
+.link::after{content:"";flex:none;width:9px;height:9px;margin-right:4px;border:solid var(--dim);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.link:active{background:var(--accent-soft)}
+.link b{display:block;font-size:15px;font-weight:650}
+.link>span{flex:1;min-width:0;display:block}
+.load{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:4px}
+.load>span{display:block;min-width:0;font-size:13px;color:var(--dim)}
+.load em{display:block;font-style:normal;font-size:17px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.load .bar{display:block;height:5px;margin-top:4px}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.quick .btn{flex-direction:column;gap:6px;min-height:76px;padding:10px 4px;font-size:14px;border-color:var(--line);border-radius:14px}
+.quick .btn .ico{width:24px;height:24px;color:var(--accent)}
+.quick .btn:disabled .ico{color:inherit}
+#quickNote{grid-column:1/-1;text-align:center}
 .note{border-left:4px solid var(--dim)}
 .note.warn,.note.bad{color:var(--ink)}.note.warn{border-left-color:var(--warn)}.note.bad{border-left-color:var(--bad)}
 .note h2{font-size:17px}
 .note ul{margin:8px 0 0;padding-left:20px}.note li+li{margin-top:4px}
 .note p{margin-top:6px}
-button{font:inherit;font-weight:600;color:inherit;cursor:pointer;border:1px solid var(--dim);background:transparent;border-radius:10px;min-height:44px;padding:8px 16px;margin-top:12px}
-button:disabled{color:var(--dim);cursor:default}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (max-height:640px) and (orientation:portrait){#pip{width:140px;min-height:112px}#pip>svg{width:88px;height:88px}}
-@media (orientation:landscape) and (max-height:520px){main{max-width:900px;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
-@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+#retry{margin-top:12px}
+
+@media (max-height:700px) and (orientation:portrait){#pip{width:140px;min-height:112px}#pip>svg{width:88px;height:88px}}
+/* широкий экран: вкладки слева */
+@media (min-width:700px){
+  body{padding-left:calc(96px + var(--sl))}
+  .top>div,main{max-width:900px;padding-left:20px;padding-right:calc(20px + var(--sr))}
+  main{padding-bottom:calc(20px + var(--sb))}
+  nav{right:auto;top:0;width:calc(96px + var(--sl));padding:var(--st) 0 var(--sb) var(--sl);border:0;border-right:1px solid var(--line);overflow-y:auto}
+  nav>div{flex-direction:column;height:100%}
+  nav button:first-child{margin-top:auto}nav button:last-child{margin-bottom:auto}
+  nav button{flex:0 1 72px;min-height:50px;height:auto}
+  .toasts{left:calc(112px + var(--sl));bottom:calc(16px + var(--sb))}
+  #home{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px}
+  .hero{align-self:start;position:sticky;top:calc(68px + var(--st))}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<main>
-  <h1>LimitStick</h1>
-  <section class="top">
-    <span class="tag" id="demo" hidden>DEMO</span>
-    <div id="pip" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8.5" cy="8" r="4.5" fill="#C97A38"/><circle cx="23.5" cy="8" r="4.5" fill="#C97A38"/><ellipse cx="16" cy="17" rx="12.5" ry="11.5" fill="#EBA45A"/><ellipse cx="7.5" cy="21" rx="6.5" ry="5.5" fill="#FCE6C6"/><ellipse cx="24.5" cy="21" rx="6.5" ry="5.5" fill="#FCE6C6"/><circle cx="11" cy="15" r="1.9" fill="#23150D"/><circle cx="21" cy="15" r="1.9" fill="#23150D"/><ellipse cx="16" cy="19" rx="1.9" ry="1.3" fill="#C9566B"/></svg></div>
-    <p class="claude" id="claude" role="status"></p>
-    <p class="sub dim" id="timer"></p>
+<header class="top" id="top"><div>
+  <div class="who"><h1 id="title" tabindex="-1">LimitStick</h1><p id="status"><span></span></p></div>
+  <span class="tag" id="demo" hidden>DEMO</span>
+  <button class="btn icon" id="refresh" type="button"></button>
+</div></header>
+<main id="main">
+  <section class="card note" id="note" hidden>
+    <div role="status"><h2 id="noteTitle"></h2><p id="noteText"></p><ul id="noteList"></ul></div>
+    <p class="dim when" id="noteAge"></p>
+    <button class="btn" id="retry" type="button" hidden></button>
   </section>
-  <div class="cards">
-    <section class="card note" id="note" hidden>
-      <div role="status"><h2 id="noteTitle"></h2><p id="noteText"></p><ul id="noteList"></ul></div>
-      <p class="dim when" id="noteAge"></p>
-      <button id="retry" hidden></button>
-    </section>
-    <section class="card" id="session" hidden>
-      <div class="head"><h2></h2><span class="state"></span></div>
-      <p class="num"><span></span><small>%</small><small></small></p>
-      <div class="bar" aria-hidden="true"><i></i></div>
-      <p class="when"></p>
-      <p class="fore warn" id="fore" hidden></p>
-    </section>
-    <section class="card" id="week" hidden>
-      <div class="head"><h2></h2><span class="state"></span></div>
-      <p class="num"><span></span><small>%</small><small></small></p>
-      <div class="bar" aria-hidden="true"><i></i></div>
-      <p class="when"></p>
-    </section>
-  </div>
+  <section class="panel" id="home">
+    <div class="hero">
+      <div id="pip" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="8.5" cy="8" r="4.5" fill="#C97A38"/><circle cx="23.5" cy="8" r="4.5" fill="#C97A38"/><ellipse cx="16" cy="17" rx="12.5" ry="11.5" fill="#EBA45A"/><ellipse cx="7.5" cy="21" rx="6.5" ry="5.5" fill="#FCE6C6"/><ellipse cx="24.5" cy="21" rx="6.5" ry="5.5" fill="#FCE6C6"/><circle cx="11" cy="15" r="1.9" fill="#23150D"/><circle cx="21" cy="15" r="1.9" fill="#23150D"/><ellipse cx="16" cy="19" rx="1.9" ry="1.3" fill="#C9566B"/></svg></div>
+      <p class="claude" id="claude" role="status"></p>
+      <p class="sub dim" id="timer"></p>
+    </div>
+    <div class="cards">
+      <section class="card lim" id="session" hidden>
+        <div class="head"><h2></h2><span class="state"></span></div>
+        <p class="huge"><span></span><small>%</small><small></small></p>
+        <div class="bar" aria-hidden="true"><i></i></div>
+        <p class="when"></p>
+        <p class="fore" id="fore" hidden></p>
+        <dl class="facts" id="facts" hidden><div><dt></dt><dd></dd></div><div><dt></dt><dd></dd></div></dl>
+      </section>
+      <section class="card lim" id="week" hidden>
+        <div class="head"><h2></h2><span class="state"></span></div>
+        <p class="huge"><span></span><small>%</small><small></small></p>
+        <div class="bar" aria-hidden="true"><i></i></div>
+        <p class="when"></p>
+        <p class="fore" id="pace" hidden></p>
+        <p class="dim" id="weekProj" hidden></p>
+      </section>
+      <button class="card link" id="pcRow" type="button" hidden><span><b></b><span class="load"></span><span class="dim small" id="pcText"></span></span></button>
+      <button class="card link" id="stickRow" type="button" hidden><span><b></b><span id="stickText"></span></span></button>
+      <div class="quick" id="quick" role="group" hidden>
+        <button class="btn" type="button" data-q="refresh" data-i="refresh"></button>
+        <button class="btn" type="button" data-q="ping" data-i="search"></button>
+        <button class="btn" type="button" data-q="test" data-i="bell"></button>
+        <p class="dim small" id="quickNote" hidden></p>
+      </div>
+    </div>
+  </section>
 </main>
+<nav id="nav"><div></div></nav>
 <script>
+"use strict";
 const T={ru:{session:"Лимит на 5 часов",week:"Недельный лимит",left:"осталось",old:"Старые данные",d:"д",h:"ч",m:"мин",less:"меньше минуты",
+nav:"Разделы",refresh:"Обновить данные",connected:"На связи с компьютером",fresh:"Обновлено только что",upd:d=>`Обновлено ${d} назад`,s5:"5 ч:",sw:"неделя:",broken:"Этот раздел не открылся. Обновите страницу.",
+fRate:"Сейчас, в час",fSafe:"Можно тратить, в час",aOk:p=>`При таком темпе к сбросу останется около ${p}%.`,aWait:"Прогноз появится минут через десять работы.",
+wPace:p=>p>3?`Опережаете ровный темп на ${p} п.п.`:p<-3?`Запас против ровного темпа: ${-p} п.п.`:"Идёте ровно по графику",wProj:p=>p>100?"При таком темпе недели не хватит":`К концу недели уйдёт около ${p}%`,
+pc:"Компьютер",cpu:"Процессор",gpu:"Видеокарта",ram:"Память",noSensor:"Нет данных о нагрузке",noFresh:"Нет свежих данных",wait:"Загружаю…",
+stick:"Стик",online:"На связи",offline:"Не подключён",bat:"заряд",chg:"заряжается",stickHelp:"Чтобы найти стик или проверить сигнал, включите его кнопкой питания.",
+quick:"Быстрые действия",q:{refresh:"Обновить данные",ping:"Найти стик",test:"Проверить сигнал"},view:"На компьютере включён режим просмотра",
+done:{fresh:"Данные обновлены",refresh:"Запрос отправлен. Новые данные появятся здесь сами.",ping:"Стик подаст сигнал в течение 15 секунд.",test:"Стик проиграет сигнал «нужен ответ» через пару секунд."},
 cl:{idle:"Claude Code ничего не делает",work:"Claude Code работает",wait:"Claude Code ждёт вашего ответа",bg:"Claude Code работает в фоне",done:"Claude Code закончил"},
 unknown:"Что делает Claude Code, неизвестно",ago:t=>`${t} назад`,many:n=>`сессий: ${n}`,
 ok:"В норме",low:"Мало лимита",verylow:"Почти закончился",empty:"Лимит исчерпан",fast:"Темп слишком высокий",
@@ -119,6 +256,13 @@ stale:["Не удалось обновить лимиты","Показаны п�
 aged:["Лимиты давно не обновлялись","Они обновятся, когда вы поработаете в Claude Code на компьютере."]},
 err:{init:"LimitStick загружает лимиты.",net:"У компьютера нет связи с claude.ai.",cookie:"Session key устарел. Замените его в LimitStick на компьютере.",cloudflare:"claude.ai временно блокирует запросы.",http:"claude.ai ответил ошибкой.",busy:"claude.ai просит подождать.",no_source:"Подключите Claude в LimitStick на компьютере.",other:"Не удалось получить лимиты."}},
 en:{session:"5-hour limit",week:"Weekly limit",left:"left",old:"Old data",d:"d",h:"h",m:"min",less:"less than a minute",
+nav:"Sections",refresh:"Refresh data",connected:"Connected to the computer",fresh:"Updated just now",upd:d=>`Updated ${d} ago`,s5:"5h:",sw:"week:",broken:"This section didn't open. Reload the page.",
+fRate:"Now, per hour",fSafe:"Safe pace, per hour",aOk:p=>`At this pace about ${p}% will be left at reset.`,aWait:"The forecast appears after about ten minutes of work.",
+wPace:p=>p>3?`${p} pts ahead of an even pace`:p<-3?`${-p} pts in reserve against an even pace`:"Right on an even pace",wProj:p=>p>100?"At this pace the week won't be enough":`About ${p}% will be used by the end of the week`,
+pc:"Computer",cpu:"CPU",gpu:"GPU",ram:"Memory",noSensor:"No load data",noFresh:"No recent data",wait:"Loading…",
+stick:"Stick",online:"Connected",offline:"Not connected",bat:"battery",chg:"charging",stickHelp:"To find the stick or test a signal, turn it on with its power button.",
+quick:"Quick actions",q:{refresh:"Refresh data",ping:"Find my stick",test:"Test signal"},view:"View only mode is on",
+done:{fresh:"Data updated",refresh:"Request sent. New data will appear here by itself.",ping:"The stick will beep within 15 seconds.",test:"The stick will play the “answer needed” signal in a couple of seconds."},
 cl:{idle:"Claude Code is idle",work:"Claude Code is working",wait:"Claude Code is waiting for your answer",bg:"Claude Code is working in the background",done:"Claude Code has finished"},
 unknown:"Claude Code status is unknown",ago:t=>`${t} ago`,many:n=>`sessions: ${n}`,
 ok:"All good",low:"Running low",verylow:"Almost used up",empty:"Limit reached",fast:"Pace is too high",
@@ -136,31 +280,122 @@ nodata:["No limit data yet","It will appear once LimitStick on the computer rece
 stale:["Couldn't update the limits","Showing the last data received."],
 aged:["Limits haven't been updated for a while","They will update when you use Claude Code on the computer."]},
 err:{init:"LimitStick is loading the limits.",net:"The computer can't reach claude.ai.",cookie:"The session key expired. Replace it in LimitStick on the computer.",cloudflare:"claude.ai is blocking requests for now.",http:"claude.ai returned an error.",busy:"claude.ai asks to wait.",no_source:"Connect Claude in LimitStick on the computer.",other:"Couldn't get the limits."}}};
-const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg",POLL=3000,LIMIT=6000,OLD=15000,AGED=900;
+const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg",POLL=3000,REST=10000,STICK=9000,AGED=900;
 let L=/^ru\b/i.test(navigator.language||"")?T.ru:T.en,D=null,conn="loading",got=0,fails=0,offset=null,base=null,doneAt=0;
-let timer=0,ctl=null,ticker=0,pip=null,pipSet="mix";
+let timer=0,busy=false,gen=0,ticker=0,pip=null,pipSet="mix",cur="home",live=null,stick=null,missed=[];
 // меняем текст только при отличии: иначе экранный диктор повторял бы одно и то же
-const put=(e,s)=>{if(e.textContent!==s)e.textContent=s},show=(e,on)=>{if(e.hidden===on)e.hidden=!on},cls=(e,c)=>{if(e.className!==c)e.className=c};
+const put=(e,s)=>{if(e.textContent!==s)e.textContent=s},show=(e,on)=>{if(e.hidden===!!on)e.hidden=!on},cls=(e,c)=>{if(e.className!==c)e.className=c};
+const hasUI=()=>typeof UI!=="undefined",hasNet=()=>typeof Net!=="undefined",ico=n=>hasUI()?[UI.icon(n)]:[];
 const now=()=>Date.now()/1000+(offset||0),aged=()=>!!(D&&D.ts&&now()-D.ts>AGED),loc=()=>L===T.ru?"ru-RU":"en-GB";
-const token=()=>{const t=location.hash.slice(1);return /^[\w-]{8,128}$/.test(t)?t:""};
+// данные старше этого срока за свежие не выдаём; на других вкладках опрос реже
+const old=()=>Date.now()-got>(cur==="home"?15000:26000);
 function dur(s){if(s<60)return L.less;s=Math.round(s/60);const d=Math.floor(s/1440),h=Math.floor(s%1440/60),m=s%60;return d?`${d} ${L.d} ${h} ${L.h}`:h?`${h} ${L.h} ${m} ${L.m}`:`${m} ${L.m}`}
 function clock(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),p=x=>String(x).padStart(2,"0");return h?`${h}:${p(m)}:${p(s%60)}`:`${m}:${p(s%60)}`}
 // время сервера переводим в часы телефона, чтобы оно совпадало с тем, что видно на его экране
 const local=t=>new Date((t-(offset||0))*1000);
 const hm=t=>local(t).toLocaleTimeString(loc(),{hour:"2-digit",minute:"2-digit"});
 const at=t=>local(t).toDateString()===new Date().toDateString()?hm(t):local(t).toLocaleDateString(loc(),{weekday:"short",day:"numeric",month:"short"})+", "+hm(t);
+const pct=n=>n==null?"—":(n>=100?100:Math.round(n*10)/10).toLocaleString(loc())+"%";
+const toast=(s,k)=>{if(hasUI())UI.toast(s,k)};
+
+// ---------- вкладки ----------
+const tabs=[],subs={home:[],control:[],lang:[]};
+let active=null,touched=0,said="",saidAt=0,control=false;
+const find=id=>tabs.find(t=>t.id===id),guard=f=>{try{return f()}catch(e){console.error(e)}};
+const emit=(name,v)=>{for(const f of subs[name])guard(()=>f(v))};
+const ACCESS=["token","off","lan","missing"];
+const App={
+  tab(t){const i=tabs.findIndex(x=>x.order>t.order);tabs.splice(i<0?tabs.length:i,0,t);menu();sync();draw()},
+  open(id){go(id)},
+  control:()=>control,
+  home:()=>D,
+  on(name,f){(subs[name]=subs[name]||[]).push(f);return()=>{subs[name]=subs[name].filter(x=>x!==f)}},
+  // Запрос вкладки не удался. Обрыв перепроверяем главным запросом: о нём скажут шапка и карточка. Остальное показываем один раз и только в ответ на нажатие
+  error(e){
+    const c=e&&typeof e==="object"?e.code:e;
+    if(document.hidden||e&&e.halted)return;
+    if(ACCESS.includes(c)){refuse(c);draw();plan(c==="token"||c==="missing"?0:15000);return}
+    if(c==="readonly")setControl(false);
+    if(c==="net"||c==="http"){if(conn==="ok")poll();return}
+    if(Date.now()-touched>8000||(said===c&&Date.now()-saidAt<5000)||!hasUI())return;
+    said=c;saidAt=Date.now();toast(UI.errText(c),c==="readonly"?"warn":"bad");
+  }
+};
+for(const n of["pointerdown","keydown","change"])addEventListener(n,()=>touched=Date.now(),{capture:true,passive:true});
+function setControl(on){on=!!on;if(on===control)return;control=on;emit("control",on)}
+function setLang(l){
+  if(!T[l])return;const same=L===T[l];L=T[l];document.documentElement.lang=l;
+  if(hasUI()&&UI.lang()!==l)UI.setLang(l);
+  if(same)return;
+  menu();for(const t of tabs)if(t.root&&t.lang)guard(()=>t.lang());
+  emit("lang",l);
+}
+function menu(){
+  const box=$("nav").firstElementChild;$("nav").setAttribute("aria-label",L.nav);
+  for(const t of tabs){
+    if(!t.btn){t.btn=document.createElement("button");t.btn.type="button";t.btn.onclick=()=>go(t.id);t.btn.append(document.createElement("i"),document.createElement("span"))}
+    if(!t.btn.firstChild.firstChild)t.btn.firstChild.append(...ico(t.icon));
+    put(t.btn.lastChild,t.title[L===T.ru?0:1]);
+    if(t.id===cur)t.btn.setAttribute("aria-current","page");else t.btn.removeAttribute("aria-current");
+  }
+  if([...box.children].some((b,i)=>b!==tabs[i].btn)||box.children.length!==tabs.length)box.replaceChildren(...tabs.map(t=>t.btn));
+}
+// Приводит вкладки к текущему положению: работает только открытая, и только когда есть связь и страница на экране
+function sync(){
+  const locked=!D||conn==="lan",t=find(cur);
+  for(const x of tabs)if(x.root)show(x.root,x===t&&(x.id==="home"||!locked));
+  const next=document.hidden||!t||(locked&&t.id!=="home")?null:t;
+  if(next===active)return;
+  if(active){const a=active;active=null;if(a.hide)guard(()=>a.hide())}
+  if(!next)return;
+  if(!next.root){
+    const r=next.root=document.createElement("section");r.className="panel";r.id="tab-"+next.id;$("main").append(r);
+    try{next.mount(r)}catch(e){console.error(e);r.remove();next.root=null;
+      const p=document.createElement("p");p.className="card";p.textContent=L.broken;const box=document.createElement("section");box.className="panel";box.append(p);$("main").append(box);
+      next.root=box;next.show=next.hide=next.lang=null}
+  }
+  active=next;if(next.show)guard(()=>next.show());
+}
+const keep=id=>{try{sessionStorage.setItem("limitstick-tab",id)}catch(e){}};
+const spot={};
+// Под любой вкладкой в истории браузера лежит главная: «назад» возвращает на неё, адрес с ключом не меняется
+let back=false,want=null;
+function turn(id){
+  if(id===cur)return;
+  spot[cur]=scrollY;cur=id;keep(id);menu();sync();draw();
+  scrollTo(0,spot[id]||0);
+  // фокус не должен пропасть вместе со скрытой вкладкой
+  const f=document.activeElement;if(!f||f===document.body||!f.offsetParent&&!$("nav").contains(f))$("title").focus({preventScroll:true});
+  if(id==="home"||D&&Date.now()-got>POLL)poll();else if(!busy)plan(REST);
+}
+function go(id){
+  if(!find(id))return;
+  if(id===cur){scrollTo({top:0,behavior:calm.matches?"auto":"smooth"});return}
+  const inner=(history.state||{}).tab;
+  turn(id);
+  if(back){want=id;return}
+  if(id==="home"){if(inner){back=true;history.back();setTimeout(land,600)}}
+  else if(inner)history.replaceState({tab:id},"");
+  else history.pushState({tab:id},"");
+}
+function land(){if(!back)return;back=false;const id=want;want=null;if(id&&id!=="home")history.pushState({tab:id},"")}
+addEventListener("popstate",e=>{
+  if(back){land();return}
+  const id=e.state&&e.state.tab||"home";turn(find(id)?id:"home");
+});
+
+// ---------- главная ----------
 const ICON={good:"M3 8.5l3.2 3.2L13 5",warn:"M8 2.5L14.5 13.5H1.5zM8 6.5v3.2M8 11.6v.2",bad:"M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM8 4.8v4M8 11v.2",dim:"M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM8 4.5V8l2.4 1.6"};
 function chip(e,kind,text){const k=kind+"|"+text;if(e.dataset.k===k)return;e.dataset.k=k;e.className="state "+kind;
   const s=document.createElementNS(NS,"svg"),p=document.createElementNS(NS,"path");s.setAttribute("viewBox","0 0 16 16");s.setAttribute("aria-hidden","true");
   for(const[a,v]of Object.entries({d:ICON[kind],fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round","stroke-linejoin":"round"}))p.setAttribute(a,v);
   s.append(p);e.replaceChildren(s,text)}
-
 function limit(id,left,reset,w1,w2,old,fast){
-  const c=$(id),[num,,word]=c.querySelector(".num").children,t=now(),gone=reset>0&&reset<=t;
+  const c=$(id),[num,,word]=c.querySelector(".huge").children,t=now(),gone=reset>0&&reset<=t;
   show(c,left!=null);if(left==null)return;
   const kind=left<=Math.min(w1,w2)?"bad":left<=Math.max(w1,w2)?"warn":"good";
   put(c.querySelector("h2"),L[id]);put(num,String(left));put(word,L.left);
-  cls(c,old||gone?"card old":"card");
+  cls(c,old||gone?"card lim old":"card lim");
   if(old||gone)chip(c.querySelector(".state"),"dim",L.old);
   else if(kind==="good"&&fast)chip(c.querySelector(".state"),"warn",L.fast);
   else chip(c.querySelector(".state"),kind,left<=0?L.empty:kind==="bad"?L.verylow:kind==="warn"?L.low:L.ok);
@@ -169,13 +404,48 @@ function limit(id,left,reset,w1,w2,old,fast){
   const when=c.querySelector(".when"),s=gone?L.passed:reset?L.reset(dur(reset-t),at(reset)):id==="session"&&left>=100?L.noWindow:"";
   put(when,s);show(when,!!s);
 }
+const line=(id,s,c)=>{const e=$(id);if(c!=null)cls(e,c);put(e,s||"");show(e,!!s)};
+// Прогноз и темп показываем только по свежим данным
+function forecast(old,fast){
+  const f=!old&&D.forecast||{},t=now(),run=!old&&D.session_reset>t&&D.session_left>0;
+  line("fore",fast?L.fore(hm(D.eta),dur(D.session_reset-D.eta)):run?f.proj!=null?L.aOk(Math.max(0,Math.round(100-f.proj))):f.rate==null&&D.forecast?L.aWait:"":"",fast?"fore warn":"fore");
+  const on=run&&!!D.forecast&&(f.rate!=null||f.safe_rate!=null);show($("facts"),on);
+  if(on)[[L.fRate,pct(f.rate)],[L.fSafe,pct(f.safe_rate)]].forEach(([a,b],i)=>{const d=$("facts").children[i];put(d.firstChild,a);put(d.lastChild,b)});
+  const w=!old&&D.week_left!=null&&D.week_reset>t;
+  line("pace",w&&f.week_pace!=null?L.wPace(Math.round(f.week_pace)):"");
+  line("weekProj",w&&f.week_proj!=null&&D.week_left>0?L.wProj(Math.round(f.week_proj)):"",f.week_proj>100?"warn":"dim");
+}
+const known=v=>typeof v==="number"&&isFinite(v)&&v>=0;
+function rows(ok){
+  const p=ok&&live&&Date.now()-live.at<15000?live.pc:null,s=ok&&stick&&Date.now()-stick.at<25000?stick:null;
+  show($("pcRow"),!!find("pc")&&!!D);put($("pcRow").querySelector("b"),L.pc);
+  const items=p?[["cpu",L.cpu,p.cpu],["gpu",L.gpu,p.gpu],["ram",L.ram,known(p.ram)?p.ram:p.ram_total>0?p.ram_used/p.ram_total*100:-1]].filter(x=>known(x[2])):[];
+  const box=$("pcRow").querySelector(".load"),sig=items.map(x=>x[0]+x[1]).join();
+  show(box,!!items.length);
+  if(items.length&&box.dataset.k!==sig){box.dataset.k=sig;box.replaceChildren(...items.map(x=>{
+    const w=document.createElement("span"),v=document.createElement("em"),b=document.createElement("span");b.className="bar";b.append(document.createElement("i"));w.append(x[1]+" ",v,b);return w}))}
+  items.forEach((x,i)=>{const[v,b]=box.children[i].children,n=Math.round(Math.min(100,x[2])),c="bar"+(n>=90?" bad":n>=75?" warn":"");put(v,n+"%");cls(b,c);b.firstChild.style.width=n+"%"});
+  line("pcText",items.length?"":!ok||live&&!p?L.noFresh:live?L.noSensor:L.wait);
+  show($("stickRow"),!!find("stick")&&!!D);put($("stickRow").querySelector("b"),L.stick);
+  const st=s?s.online?[L.online,s.bat!=null&&s.bat>=0?`${L.bat} ${s.bat}%`:"",s.chg?L.chg:""].filter(Boolean).join(", "):L.offline:!ok||stick?L.noFresh:L.wait;
+  line("stickText",st,"small "+(s&&s.online?"good":"dim"));
+  // быстрые кнопки
+  show($("quick"),!!D);$("quick").setAttribute("aria-label",L.quick);
+  for(const b of $("quick").querySelectorAll("button")){
+    const q=b.dataset.q;if(!b.children.length)b.append(document.createElement("span"));if(b.children.length<2)b.prepend(...ico(b.dataset.i));
+    put(b.lastChild,L.q[q]);show(b,control);b.disabled=!!b.getAttribute("aria-busy")||!ok||q!=="refresh"&&!(s&&s.online);
+  }
+  line("quickNote",!control?L.view:s&&!s.online?L.stickHelp:"");
+}
 function notice(){
-  // вид карточки: код текста, важность и пояснение
+  // вид карточки: код текста, важность и пояснение; обрыв связи виден на любой вкладке, состояние лимитов только на главной
   let k=null,kind="",why="";
   if(conn!=="ok"){k=conn;kind=k==="loading"?"":k==="off"?"warn":"bad"}
+  else if(cur!=="home");
   else if(D.session_left==null&&D.week_left==null){k="nodata";kind=D.error&&D.error!=="init"?"warn":""}
   else if(D.stale||D.error){k="stale";kind="warn"}
   else if(aged()){k="aged";kind="warn"}
+  if(k==="loading"&&D)k=null;                 // прежние данные уже помечены старыми, об обновлении скажет шапка
   show($("note"),!!k);if(!k)return;
   if((k==="nodata"||k==="stale")&&D.error)why=L.err[D.error]||L.err.other;
   const[title,text="",list=[]]=L.n[k],full=k==="nodata"&&why?why:[why,text].filter(Boolean).join(" ");
@@ -184,80 +454,160 @@ function notice(){
   const ts=D&&D.ts;show($("noteAge"),!!ts);if(ts)put($("noteAge"),L.age(at(ts),dur(now()-ts)));
   show($("retry"),!["loading","nodata","stale","aged","missing"].includes(k));put($("retry"),L.retry);
 }
+function header(){
+  const t=find(cur);put($("title"),!t||cur==="home"?"LimitStick":t.title[L===T.ru?0:1]);
+  let s="",k="";
+  if(conn==="ok"){
+    const lim=[D.session_left!=null?`${L.s5} ${D.session_left}%`:"",D.week_left!=null?`${L.sw} ${D.week_left}%`:""].filter(Boolean).join(", ");
+    const tired=D.stale||D.error||aged();
+    k=tired?"warn":"good";
+    s=cur==="home"?!D.ts?L.connected:tired?L.upd(dur(now()-D.ts)):now()-D.ts<90?L.fresh:L.upd(dur(now()-D.ts)):lim?(tired?L.old+": ":"")+lim:L.n.nodata[0];
+  }else{s=L.n[conn][0];k=conn==="loading"?"":conn==="off"?"warn":"bad"}
+  cls($("status"),k);put($("status").firstChild,s);
+  const r=$("refresh");if(!r.firstChild)r.append(...ico("refresh"));if(r.title!==L.refresh){r.title=L.refresh;r.setAttribute("aria-label",L.refresh)}
+}
 function draw(){
-  document.documentElement.lang=L===T.ru?"ru":"en";show($("demo"),!!(D&&D.demo));
-  notice();
-  const t=now(),live=conn==="ok"&&D;let st="offline",text="",sub="";
-  if(live){const c=D.claude||{};st=L.cl[c.st]?c.st:"idle";
+  if(hasUI()&&T[UI.lang()]!==L)setLang(UI.lang());      // язык сменили на вкладке настроек
+  show($("demo"),!!(D&&D.demo));header();notice();
+  if(cur!=="home")return;
+  const t=now(),ok=conn==="ok"&&!!D;let st="offline",text="",sub="";
+  if(ok){const c=D.claude||{};st=L.cl[c.st]?c.st:"idle";
     if(st==="idle"||st==="done")st=doneAt&&t-doneAt<(D.party_sec||0)?"done":"idle";
     text=L.cl[st];
-    if(st==="done")sub=L.ago(clock(t-doneAt));
-    else if(st!=="idle"&&base){sub=clock(t-base.start);if(c.count>1)sub+=", "+L.many(c.count)}
+    const more=st==="idle"?[]:[c.project||""];
+    if(st==="done")more.push(L.ago(clock(t-doneAt)));
+    else if(st!=="idle"&&base){more.push(clock(t-base.start));if(c.count>1)more.push(L.many(c.count))}
+    sub=more.filter(Boolean).join(", ");
   }else if(D)text=L.unknown;
   else if(conn==="loading")st="idle";
   put($("claude"),text);put($("timer"),sub);
   if(pip)try{pip.state(st);if(pip.level&&D&&D.session_left!=null)pip.level(D.session_left/100)}catch(e){dropPip()}
+  rows(ok);
   if(!D){show($("session"),false);show($("week"),false);return}
-  const old=!live||!!D.stale||aged(),eta=D.eta,fast=!old&&D.session_left>0&&eta>t&&eta<D.session_reset;
-  limit("session",D.session_left,D.session_reset,D.warn1,D.warn2,old,fast);
-  limit("week",D.week_left,D.week_reset,D.week1,D.week2,old,false);
-  show($("fore"),fast);if(fast)put($("fore"),L.fore(hm(eta),dur(D.session_reset-eta)));
+  const stale=!ok||!!D.stale||aged(),eta=D.eta,fast=!stale&&D.session_left>0&&eta>t&&eta<D.session_reset;
+  limit("session",D.session_left,D.session_reset,D.warn1,D.warn2,stale,fast);
+  limit("week",D.week_left,D.week_reset,D.week1,D.week2,stale,false);
+  forecast(stale,fast);
 }
 
+// ---------- опрос ----------
 function take(d,sent){
   // now приходит целым числом: мелкие расхождения не трогаем, чтобы таймер не прыгал
   const o=d.now+.5-(sent+Date.now())/2000;if(offset===null||Math.abs(o-offset)>1.2)offset=o;
   const c=d.claude||{},start=d.now-(c.sec||0);
   if(!base||base.st!==c.st||Math.abs(base.start-start)>2)base={st:c.st,start};
   const da=c.done_ago!=null?d.now-c.done_ago:c.st==="done"?doneAt||d.now:0;if(!da||Math.abs(da-doneAt)>2)doneAt=da;
-  D=d;got=Date.now();conn="ok";fails=0;L=T[d.lang]||L;
+  D=d;got=Date.now();conn="ok";fails=0;setLang(d.lang);setControl(d.control);
   if(d.pip_set&&d.pip_set!==pipSet){pipSet=d.pip_set;if(pip)try{pip.set(pipSet)}catch(e){dropPip()}}
+  emit("home",d);reload();
 }
-function plan(ms){clearTimeout(timer);timer=document.hidden?0:setTimeout(poll,ms)}
+// Доступ закрыт: прежние данные убираем, кроме случая, когда телефон просто не в той сети
+function refuse(c){conn=c;fails=0;if(c!=="lan"){D=live=stick=null;feed()}sync()}
+function plan(ms){clearTimeout(timer);timer=document.hidden||!ms?0:setTimeout(poll,ms)}
+const pace=()=>cur==="home"?POLL:REST;
 async function poll(){
-  clearTimeout(timer);if(ctl||document.hidden)return;
-  const key=token();if(!key){conn="missing";D=null;draw();return}
-  const mine=ctl=new AbortController(),sent=Date.now(),stop=setTimeout(()=>mine.abort(),LIMIT);let next=POLL,res="net",d=null;
-  $("retry").disabled=true;
-  try{
-    const r=await fetch("/m/data",{headers:{"X-LimitStick-Phone":key},cache:"no-store",credentials:"omit",redirect:"error",signal:mine.signal});
-    res="http";d=await r.json();
-    if(r.ok&&d&&typeof d.now==="number")res="ok";
-    else if(r.status===403&&["token","off","lan"].includes(d&&d.error))res=d.error;
-  }catch(e){if(mine.signal.aborted||e.name!=="SyntaxError")res="net"}
-  clearTimeout(stop);if(ctl!==mine)return;   // страницу успели скрыть или сменить ключ
-  ctl=null;$("retry").disabled=false;
-  if(res==="ok")take(d,sent);
-  else if(res==="net"||res==="http"){fails++;next=Math.min(30000,POLL*2**(fails-1));
+  clearTimeout(timer);if(busy||document.hidden)return;
+  if(!hasNet()){if(!loaded)return;reload(true);conn="net";draw();return plan(POLL)}
+  if(!Net.key()){refuse("missing");draw();return}
+  const mine=gen,sent=Date.now();let next=0,res="ok";
+  busy=true;$("retry").disabled=true;
+  try{const d=await Net.call("home");if(mine!==gen)return;if(typeof d.now!=="number")throw{code:"http"};take(d,sent)}
+  catch(e){if(mine!==gen)return;if(!e||!e.code)console.error(e);res=e&&e.halted?"halted":e&&e.code||"http"}   // страницу успели скрыть или сменить ключ
+  busy=false;$("retry").disabled=false;
+  if(res==="ok")next=pace();
+  else if(res==="halted")next=300;
+  else if(ACCESS.includes(res)){refuse(res);next=res==="off"||res==="lan"?15000:0}
+  else{fails++;next=Math.min(30000,POLL*2**(fails-1));
     // один сбой при свежих данных ещё не обрыв
-    if(conn!=="ok"||fails>1||Date.now()-got>OLD)conn=res}
-  else{conn=res;fails=0;next=res==="token"?0:15000;if(res!=="lan")D=null}
-  draw();if(next)plan(next);
+    if(conn!=="ok"||fails>1||old())conn=res==="net"?"net":"http"}
+  sync();draw();if(next)plan(next);
 }
-function halt(){clearTimeout(timer);clearInterval(ticker);timer=ticker=0;if(ctl){const c=ctl;ctl=null;c.abort()}$("retry").disabled=false}
-// после паузы старые числа не выдаём за свежие; секунда запаса, чтобы страница не мигала при каждом включении экрана
-function beat(){if(conn==="ok"&&Date.now()-got>OLD)conn="loading";draw()}
+// Дополнительные данные главной: сбой здесь не страшен, строка просто покажет, что данные устарели
+function loop(op,every,save){
+  let id=0,t=0;
+  const step=async n=>{try{const d=await Net.call(op);if(n!==id)return;save(d);draw()}catch(e){if(n!==id)return}t=setTimeout(step,conn==="ok"?every:REST,n)};
+  return{on(){clearTimeout(t);step(++id)},off(){id++;clearTimeout(t)}};
+}
+const extra=[loop("live",POLL,d=>{live={pc:d.pc||{},at:Date.now()}}),loop("stick",STICK,d=>{stick={...d,at:Date.now()}})];
+let extraOn=false;
+App.tab({id:"home",order:0,icon:"home",title:["Главная","Home"],root:$("home"),show(){mountPip();feed()},hide(){dropPip();feed()}});
+App.on("home",feed);
+function feed(){const on=!!active&&active.id==="home"&&!!D;if(on===extraOn)return;extraOn=on;for(const x of extra)on?x.on():x.off()}
+
+function halt(){gen++;busy=false;clearTimeout(timer);clearInterval(ticker);timer=ticker=0;$("retry").disabled=false;if(hasNet())Net.halt()}
+// после паузы старые числа не выдаём за свежие; запас по времени, чтобы страница не мигала при каждом включении экрана
+function beat(){if(conn==="ok"&&old())conn="loading";draw()}
 function wake(){
   if(document.hidden)return;
   fails=0;if(!ticker)ticker=setInterval(beat,1000);
-  if(!D)draw();poll();
+  sync();if(!D)draw();poll();
 }
-document.addEventListener("visibilitychange",()=>document.hidden?halt():wake());
+document.addEventListener("visibilitychange",()=>{if(document.hidden){sync();halt()}else wake()});
 addEventListener("pagehide",halt);addEventListener("pageshow",e=>{if(e.persisted)wake()});addEventListener("online",wake);
-addEventListener("hashchange",()=>{halt();D=null;conn="loading";wake()});
+addEventListener("hashchange",()=>{halt();D=live=stick=null;conn="loading";offset=null;feed();wake()});
+addEventListener("scroll",()=>$("top").classList.toggle("moved",scrollY>4),{passive:true});
 $("retry").onclick=()=>{fails=0;poll()};
+$("pcRow").onclick=()=>go("pc");$("stickRow").onclick=()=>go("stick");
 
+// ---------- кнопки ----------
+async function press(b,f){
+  if(b.getAttribute("aria-busy"))return;
+  const had=document.activeElement===b;b.setAttribute("aria-busy","true");b.disabled=true;
+  try{await f()}catch(e){
+    const c=e&&e.code||"http";if(!(e&&e.halted)){App.error(c);if((c==="net"||c==="http")&&hasUI())toast(UI.errText(c),"bad")}}
+  b.removeAttribute("aria-busy");b.disabled=false;draw();
+  if(had&&document.activeElement===document.body)b.focus({preventScroll:true});
+}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function refresh(){
+  // без права управления просто перечитываем то, что уже есть на компьютере
+  if(conn!=="ok"||!control){fails=0;await poll();return}
+  const was=D.ts;await Net.call("refresh");
+  for(let i=0;i<3&&conn==="ok"&&D&&D.ts===was;i++){await pause(1200);await poll()}
+  if(conn==="ok"&&D)toast(D.ts!==was?L.done.fresh:L.done.refresh,D.ts!==was?"good":"");
+}
+$("refresh").onclick=e=>press(e.currentTarget,refresh);
+for(const b of $("quick").querySelectorAll("button"))b.onclick=()=>press(b,async()=>{
+  const q=b.dataset.q;if(q==="refresh")return refresh();
+  await Net.call(q,q==="test"?{ev:"wait"}:{});toast(L.done[q],"good");
+});
+
+// ---------- Пип ----------
 const calm=matchMedia("(prefers-reduced-motion:reduce)"),still=$("pip").firstElementChild;
 function dropPip(){const p=pip;pip=null;try{p&&p.destroy()}catch(e){}$("pip").replaceChildren(still)}
 function mountPip(){
-  if(typeof Pip==="undefined")return;
+  if(typeof Pip==="undefined"||!active||active.id!=="home")return;
   dropPip();$("pip").replaceChildren();
   try{pip=Pip.mount($("pip"),{set:pipSet,reduced:calm.matches})}catch(e){pip=null}
   if(!pip)dropPip();draw();
 }
 if(calm.addEventListener)calm.addEventListener("change",mountPip);
-wake();if(document.hidden)draw();
+
+// ---------- загрузка частей страницы ----------
+let loaded=false,tries=0;
+// Файл не загрузился: остальные вкладки работают, а этот попробуем ещё раз
+function miss(s){missed.push(s.getAttribute("src"))}
+function reload(force){
+  if(!loaded||!missed.length||!force&&tries++>4)return;
+  for(const src of missed.splice(0)){const s=document.createElement("script");s.async=false;s.src=src;s.onerror=()=>miss(s);s.onload=ready;document.body.append(s)}
+}
+function ready(){menu();if(typeof Pip!=="undefined"&&!pip)mountPip();draw()}
+document.addEventListener("DOMContentLoaded",()=>{
+  loaded=true;if(hasUI())UI.setLang(L===T.ru?"ru":"en");
+  let id=(history.state||{}).tab;
+  if(!id){try{id=sessionStorage.getItem("limitstick-tab")}catch(e){}
+    if(id&&id!=="home"&&find(id)){history.replaceState(null,"");history.pushState({tab:id},"")}}
+  if(id&&find(id))cur=id;
+  ready();sync();wake();if(document.hidden)draw();
+});
 </script>
-<script async src="/m/pip.js" onload="mountPip()"></script>
+<script defer src="/m/net.js" onerror="miss(this)"></script>
+<script defer src="/m/ui.js" onerror="miss(this)"></script>
+<script defer src="/m/pip.js" onerror="miss(this)"></script>
+<script defer src="/m/charts.js" onerror="miss(this)"></script>
+<script defer src="/m/projects.js" onerror="miss(this)"></script>
+<script defer src="/m/pc.js" onerror="miss(this)"></script>
+<script defer src="/m/stick.js" onerror="miss(this)"></script>
+<script defer src="/m/settings.js" onerror="miss(this)"></script>
 </body>
 </html>

@@ -158,6 +158,19 @@ class Monitor:
     def refresh(self):
         self.wake.set()
 
+    # ---------- команды стику: их одновременно шлют панель и телефон ----------
+    def send_ping(self):
+        with self.lock:
+            self.ping += 1
+
+    def send_message(self, text):
+        with self.lock:
+            self.msg = {"id": self.msg["id"] + 1, "text": text}
+
+    def send_test(self, ev):
+        with self.lock:
+            self.test = {"id": self.test["id"] + 1, "ev": ev}
+
     # ---------- предупреждения ----------
     def _say(self, kind, **kw):
         if self.settings["notify"]:
@@ -249,17 +262,34 @@ class Monitor:
                 "wproj": -1 if fc["week_proj"] is None else fc["week_proj"],
                 "spark": spark(self.history.rows(now - WINDOW), cur["session_reset"], now)}
 
-    def phone(self):
-        """Ответ для телефона: только лимиты и занятие Claude, без названий проектов, адресов и данных стика."""
-        cur, fc, err, _, now = self.snapshot()
+    def phone(self, full=False):
+        """Главная страница телефона: лимиты и занятие Claude. full добавляет проект, прогноз и источник, адресов и ключей нет нигде."""
+        cur, fc, err, active, now = self.snapshot()
         s, c = self.settings, self.claude.summary()
         left = lambda k: max(0, min(100, 100 - round(cur[k + "_used"]))) if cur else None
         eta = fc.get("eta") or 0
-        return {"now": now, "ts": int(cur["ts"]) if cur else 0, "lang": s["lang"], "demo": DEMO, "ok": not err, "error": err[0] if err else None, "stale": bool(err and cur),
+        out = {"now": now, "ts": int(cur["ts"]) if cur else 0, "lang": s["lang"], "demo": DEMO, "ok": not err, "error": err[0] if err else None, "stale": bool(err and cur),
                 "session_left": left("session"), "session_reset": int(cur["session_reset"] or 0) if cur else 0,
                 "week_left": left("week"), "week_reset": int(cur["week_reset"] or 0) if cur else 0, "eta": int(eta) if eta > now else 0,
                 **{k: s[k] for k in ("warn1", "warn2", "week1", "week2", "pip_set", "party_sec")},
-                "claude": {"st": c["st"], "sec": c["sec"], "count": c["count"], "done_ago": c["done"]["ago"] if c["done"] else None}}
+                "claude": self._claude(c, full)}
+        if full:
+            out.update(forecast={k: fc.get(k) if cur else None for k in ("rate", "proj", "safe_rate", "week_proj", "week_pace")}, source=active)
+        return out
+
+    @staticmethod
+    def _claude(c, project):
+        out = {"st": c["st"], "sec": c["sec"], "count": c["count"], "done_ago": c["done"]["ago"] if c["done"] else None}
+        return {**out, "project": c["project"]} if project else out
+
+    def phone_live(self):
+        return {"pc": self.pc.get(), "claude": self._claude(self.claude.summary(), True)}
+
+    def phone_stick(self):
+        """Состояние стика для телефона, без его адреса."""
+        st = self.stick
+        return {"online": time.time() - st["seen"] < STICK_ONLINE, "seen": st["seen"], "bat": st.get("bat"), "chg": st.get("chg", False),
+                "rssi": st.get("rssi"), "fw": st.get("fw", ""), "screen": st.get("screen", "")}
 
     def dashboard(self):
         cur, fc, err, active, now = self.snapshot()

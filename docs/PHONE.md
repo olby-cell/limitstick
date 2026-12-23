@@ -2,7 +2,7 @@
 
 [Русская версия](#страница-для-телефона)
 
-The page shows the 5-hour and weekly limits, the time to reset and what Claude Code is doing. It is view only and off by default.
+The page shows your limits, charts, projects and computer load, and lets you control the stick and change settings. It is off by default.
 
 ## Turn it on
 
@@ -10,7 +10,26 @@ The page shows the 5-hour and weekly limits, the time to reset and what Claude C
 2. Connect the phone to the same Wi-Fi network as the computer.
 3. Point the phone camera at the code and open the link.
 
-The link works like a password: do not share it or the QR code. **New link** replaces it, and the old one stops working at once. The page uses plain HTTP, so the browser may mark it as not secure. Use it only on networks you trust.
+The link works like a password: do not share it or the QR code. **New link** replaces it, and the old one stops working at once. The data is encrypted with the key from the link, but the page itself loads over plain HTTP, so the browser may mark it as not secure. Use it only on networks you trust, see [Security](../SECURITY.md).
+
+## Tabs and buttons
+
+| Tab | What you see | What you can do |
+|---|---|---|
+| Home | Pip, the 5-hour and weekly limits, time to reset, forecast, what Claude Code is doing | Refresh the limits |
+| Charts | How the limits were used over 5 hours, 24 hours, 7 or 30 days, and your habits | Choose the period |
+| Projects | Tokens by project and by model, today and for 7 days | Choose the period and grouping |
+| Computer | Processor, memory and graphics card load | |
+| Stick | Connection, battery, Wi-Fi signal, firmware version | Find the stick, send it a message, test signals, change quick settings |
+| Settings | Settings of the stick, signals, warnings and quiet hours | Change them |
+
+The stick reacts to buttons and new settings within about 15 seconds, if it is on and connected.
+
+**Never available from the phone:** the session key, answers to permission requests, pairing the stick, connecting to Claude Code, starting with Windows, updates and quitting LimitStick. Do these on the computer.
+
+## View only
+
+To leave only viewing, open **Settings → Phone** in the dashboard and turn off **Allow buttons and settings from the phone**. The tabs and data stay, and the computer refuses any change from the phone. You can turn it back on only in the dashboard.
 
 ## Add it to the home screen
 
@@ -30,6 +49,7 @@ After you use **New link**, or if the computer's address changes, delete the old
 | The address has no access key | The address was opened without its last part, after `#`. Scan the code. |
 | The phone page is turned off | Tick **Page for your phone** again. The same link will work. |
 | Available on the home network only | LimitStick refused the request as coming from outside the home network. Check the Wi-Fi, then scan the code again. |
+| View only mode is on | Buttons and settings are turned off in the dashboard. See [View only](#view-only). |
 | No limit data yet | LimitStick has not received the limits. If a reason is shown, start with it. |
 | Couldn't update the limits | The last known numbers are shown, with the reason, for example an expired session key. |
 | Limits haven't been updated for a while | The data is more than 15 minutes old. It updates when you use Claude Code on the computer. |
@@ -56,7 +76,7 @@ If the dashboard says that the computer isn't connected to a home network, conne
 
 # Страница для телефона
 
-Страница показывает пятичасовой и недельный лимиты, время до сброса и чем занят Claude Code. Она только для просмотра и по умолчанию выключена.
+Страница показывает лимиты, графики, проекты и нагрузку компьютера, с неё можно управлять стиком и менять настройки. По умолчанию она выключена.
 
 ## Как включить
 
@@ -64,7 +84,26 @@ If the dashboard says that the computer isn't connected to a home network, conne
 2. Подключите телефон к той же сети Wi-Fi, что и компьютер.
 3. Наведите камеру телефона на код и откройте ссылку.
 
-Ссылка работает как пароль: никому не передавайте ни её, ни QR-код. Кнопка **«Сменить ссылку»** создаёт новую, а старая сразу перестаёт работать. Страница открывается по обычному HTTP, поэтому браузер может назвать её небезопасной. Пользуйтесь ею только в сетях, которым доверяете.
+Ссылка работает как пароль: никому не передавайте ни её, ни QR-код. Кнопка **«Сменить ссылку»** создаёт новую, а старая сразу перестаёт работать. Данные зашифрованы ключом из ссылки, но сама страница загружается по обычному HTTP, поэтому браузер может назвать её небезопасной. Пользуйтесь ею только в сетях, которым доверяете, подробнее в [SECURITY.md](../SECURITY.md).
+
+## Вкладки и кнопки
+
+| Вкладка | Что видно | Что можно сделать |
+|---|---|---|
+| Главная | Пип, пятичасовой и недельный лимиты, время до сброса, прогноз, чем занят Claude Code | Обновить лимиты |
+| Графики | Как расходовались лимиты за 5 часов, 24 часа, 7 или 30 дней, и ваши привычки | Выбрать период |
+| Проекты | Токены по проектам и моделям за сегодня и за 7 дней | Выбрать период и группировку |
+| Компьютер | Нагрузка процессора, памяти и видеокарты | |
+| Стик | Связь, заряд, сигнал Wi-Fi, версия прошивки | Найти стик, отправить сообщение, проверить сигналы, изменить быстрые настройки |
+| Настройки | Настройки стика, сигналов, предупреждений и тихих часов | Изменить их |
+
+Стик реагирует на кнопки и новые настройки примерно в течение 15 секунд, если он включён и на связи.
+
+**С телефона всегда недоступны:** session key, ответы на запросы разрешения, связывание стика, подключение к Claude Code, запуск вместе с Windows, обновления и выключение LimitStick. Это делается на компьютере.
+
+## Только просмотр
+
+Чтобы оставить только просмотр, откройте в панели **«Настройки» → «Телефон»** и снимите галочку **«Разрешить кнопки и настройки с телефона»**. Вкладки и данные останутся, а любые изменения с телефона компьютер отклонит. Вернуть кнопки можно только в панели.
 
 ## Как добавить на главный экран
 
@@ -84,6 +123,7 @@ If the dashboard says that the computer isn't connected to a home network, conne
 | В адресе нет ключа доступа | Адрес открыт без последней части, после `#`. Отсканируйте код. |
 | Страница для телефона выключена | Снова поставьте галочку «Страница для телефона». Ссылка останется прежней. |
 | Доступ только из домашней сети | LimitStick отклонил запрос: он пришёл не из домашней сети. Проверьте Wi-Fi, затем отсканируйте код заново. |
+| На компьютере включён режим просмотра | Кнопки и настройки отключены в панели. Смотрите раздел [«Только просмотр»](#только-просмотр). |
 | Данных о лимитах пока нет | LimitStick ещё не получил лимиты. Если указана причина, начните с неё. |
 | Не удалось обновить лимиты | Показаны последние известные числа и причина, например устаревший session key. |
 | Лимиты давно не обновлялись | Данным больше 15 минут. Они обновятся, когда вы поработаете в Claude Code на компьютере. |
