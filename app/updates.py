@@ -1,7 +1,8 @@
 """Обновление приложения по кнопке.
 
-Сведения о версии подписаны (RSA-3072, SHA-256). Программа ставит только файл, у которого совпали подпись и контрольная
-сумма, и только более новую версию. Сама ничего не ставит: скачивание начинается после нажатия кнопки.
+Программа читает последний выпуск на GitHub и берёт установщик оттуда: только по HTTPS, только из этого репозитория и
+только более новую версию. Скачанный файл сверяется с контрольной суммой, которую показывает GitHub.
+Сама ничего не ставит: скачивание начинается после нажатия кнопки.
 """
 import ctypes
 import hashlib
@@ -17,13 +18,12 @@ import urllib.request
 
 import config
 from config import DATA, log
-from update_keys import KEYS
 
 REPO = "olby-cell/limitstick"
 API = os.environ.get("LIMITSTICK_UPDATE_URL") or f"https://api.github.com/repos/{REPO}/releases/latest"
 EVERY = 24 * 3600
-MAX_INFO, MAX_FILE = 100_000, 300_000_000
-PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")   # SHA-256 в формате PKCS#1 v1.5
+FILE, MAX_FILE = "LimitStick-Setup.exe", 300_000_000
+FILES_AT = os.environ.get("LIMITSTICK_UPDATE_FILES") or f"https://github.com/{REPO}/releases/download/"   # другое — для проверки
 
 
 def number(version):
@@ -33,18 +33,11 @@ def number(version):
     return tuple(map(int, version.split(".")))
 
 
-def verify(data, signature, keys=KEYS):
-    """Подпись подходит, если её сделали любым из ключей: основным или запасным."""
-    for n in keys:
-        size = (n.bit_length() + 7) // 8
-        if len(signature) != size or int.from_bytes(signature, "big") >= n:
-            continue
-        got = pow(int.from_bytes(signature, "big"), 65537, n).to_bytes(size, "big")
-        tail = PREFIX + hashlib.sha256(data).digest()
-        want = b"\x00\x01" + b"\xff" * (size - len(tail) - 3) + b"\x00" + tail
-        if hmac.compare_digest(got, want):
-            return True
-    return False
+def notes(body):
+    """Пункты списка из описания выпуска: сначала английские, после черты --- русские."""
+    parts = [[x[2:].strip()[:300] for x in part.splitlines() if x.startswith("- ")][:12] for part in str(body or "").split("\n---")]
+    en, ru = parts[0], parts[1] if len(parts) > 1 and parts[1] else parts[0]
+    return {"en": "\n".join(en), "ru": "\n".join(ru)}
 
 
 class Updates:
@@ -52,7 +45,7 @@ class Updates:
         self.settings, self.current, self.api = settings, current, api
         self.lock = threading.Lock()
         self.wake = threading.Event()
-        self.info = None          # проверенные сведения о новой версии
+        self.info = None          # сведения о новой версии
         self.checked = 0
         self.job = {"busy": False, "pct": 0, "error": None}
         self.can_install = getattr(sys, "frozen", False)
@@ -76,23 +69,20 @@ class Updates:
     def check(self):
         """Ошибка сети — не событие: просто попробуем позже."""
         rel = json.loads(self._get(self.api, 1_000_000))
-        files = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
         self.checked = int(time.time())
-        if "update.json" not in files or "update.sig" not in files:
-            return None
-        raw = self._get(files["update.json"], MAX_INFO)
-        if not verify(raw, self._get(files["update.sig"], MAX_INFO)):
-            log.warning("Обновление не подписано нашим ключом, пропускаю")
-            return None
-        d = json.loads(raw)
-        if d.get("app") != "LimitStick" or number(d["version"]) <= number(self.current):
+        version = str(rel.get("tag_name", "")).removeprefix("v")
+        if number(version) <= number(self.current):
             self.info = None
             return None
-        if not re.fullmatch(r"[0-9a-f]{64}", d["sha256"]) or not 0 < int(d["size"]) <= MAX_FILE or d["file"] not in files:
-            raise ValueError("update.json")
-        self.info = {"version": d["version"], "sha256": d["sha256"], "size": int(d["size"]), "url": files[d["file"]],
-                     "notes": {k: str(v)[:1500] for k, v in (d.get("notes") or {}).items() if k in ("ru", "en")}}
-        log.info("Есть версия %s", d["version"])
+        file = next((a for a in rel.get("assets", []) if a.get("name") == FILE), None)
+        if not file:              # выпуск есть, а установщик ещё не приложен
+            return None
+        digest = re.fullmatch(r"sha256:([0-9a-f]{64})", str(file.get("digest")))
+        url, size = str(file["browser_download_url"]), int(file["size"])
+        if not digest or not url.startswith(FILES_AT) or not 0 < size <= MAX_FILE:
+            raise ValueError("release")
+        self.info = {"version": version, "sha256": digest.group(1), "size": size, "url": url, "notes": notes(rel.get("body"))}
+        log.info("Есть версия %s", version)
         return self.info
 
     def run(self):

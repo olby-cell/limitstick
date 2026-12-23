@@ -5,8 +5,6 @@
 Папки прошивок — результат «arduino-cli compile --output-dir». Нужны pyinstaller и библиотеки из start.bat.
 """
 import argparse
-import hashlib
-import json
 import os
 import re
 import shutil
@@ -67,8 +65,7 @@ def main():
         "--paths", ROOT / "app", "--add-data", f"{payload};payload", "--add-data", f"{ROOT / 'installer/setup.html'};.", ROOT / "installer/setup.py")
     out = ROOT / "LimitStick-Setup.exe"
     code = {f: re.search(r'VERSION = "([\d.]+)"', (ROOT / f).read_text("utf-8")).group(1) for f in ("app/config.py", "installer/setup.py")}
-    assert set(code.values()) == {found}, f"версии различаются: {code}, прошивка {found}"
-    (WORK / "built.json").write_text(json.dumps({"version": found, "sha256": hashlib.sha256(out.read_bytes()).hexdigest()}), "ascii")
+    assert len(set(code.values())) == 1, f"версии различаются: {code}"
     print(out, round(out.stat().st_size / 2**20, 1), "МБ")
 
 

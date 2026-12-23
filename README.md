@@ -33,7 +33,7 @@ You need Windows 10 or 11. For the stick: an M5StickC Plus2, a USB cable that ca
 
 The installer is not code-signed, so Windows may warn about an unknown publisher: **More info → Run anyway**. If you would rather not trust a ready-made file, build it from this code, see below.
 
-New versions show up in the dashboard. Nothing is downloaded or installed until you press the button, and every update is checked against a signature first.
+New versions show up in the dashboard. Nothing is downloaded or installed until you press the button, and updates come only from the releases of this repository.
 
 ### Buttons
 

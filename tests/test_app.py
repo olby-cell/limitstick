@@ -183,41 +183,24 @@ class TestProjects(unittest.TestCase):
 
 
 class TestUpdates(unittest.TestCase):
-    """Свой маленький ключ и поддельная страница выпусков вместо GitHub."""
-    P = 2**2203 - 1   # простые числа Мерсенна: для проверки кода подписи этого достаточно
-    Q = 2**2281 - 1
+    """Поддельная страница выпусков вместо GitHub."""
+    BODY = "Text\n\n- New scenes\n- Fixes\n\n---\n\nТекст\n\n- Новые сценки\n- Исправления\n"
 
     def setUp(self):
-        import hashlib
-        self.n = self.P * self.Q
-        d = pow(65537, -1, (self.P - 1) * (self.Q - 1))
-        size = (self.n.bit_length() + 7) // 8
-
-        def sign(raw):
-            tail = updates.PREFIX + hashlib.sha256(raw).digest()
-            return pow(int.from_bytes(b"\x00\x01" + b"\xff" * (size - len(tail) - 3) + b"\x00" + tail, "big"), d, self.n).to_bytes(size, "big")
-        self.sign = sign
         self.exe = os.urandom(300_000)
-        self.files = {}
         self.publish("9.1")
-        updates_keys = updates.verify.__defaults__
-        updates.verify.__defaults__ = ((self.n,),)
-        self.addCleanup(setattr, updates.verify, "__defaults__", updates_keys)
 
-    def publish(self, version, **bad):
+    def publish(self, version, **change):
         import hashlib
-        raw = json.dumps({"app": "LimitStick", "version": version, "file": "s.exe", "size": len(self.exe),
-                          "sha256": hashlib.sha256(self.exe).hexdigest(), "notes": {"ru": "Новое"}, **bad}).encode()
-        self.files = {"update.json": raw, "update.sig": self.sign(raw), "s.exe": self.exe}
+        self.asset = {"name": "LimitStick-Setup.exe", "size": len(self.exe), "digest": "sha256:" + hashlib.sha256(self.exe).hexdigest(),
+                      "browser_download_url": updates.FILES_AT + f"v{version}/LimitStick-Setup.exe", **change}
+        self.rel = {"tag_name": "v" + version, "body": self.BODY, "assets": [{"name": "other.txt"}, self.asset]}
 
-    def make(self, current="3.8"):
+    def make(self, current="3.9"):
         u = updates.Updates(config.Settings(), current, "https://api")
-        rel = lambda: json.dumps({"assets": [{"name": k, "browser_download_url": "https://x/" + k} for k in self.files]}).encode()
 
         def get(url, limit, progress=None, out=None):
-            b = rel() if url == "https://api" else self.files[url[10:]]
-            if len(b) > limit:
-                raise ValueError("size")
+            b = json.dumps(self.rel).encode() if url == "https://api" else self.exe
             if progress:
                 progress(len(b))
             return out.write(b) if out else b
@@ -227,33 +210,29 @@ class TestUpdates(unittest.TestCase):
     def test_good_update_is_downloaded(self):
         u = self.make()
         self.assertEqual(u.check()["version"], "9.1")
+        self.assertEqual(u.summary()["notes"], {"en": "New scenes\nFixes", "ru": "Новые сценки\nИсправления"})
         self.assertEqual(u.download().read_bytes(), self.exe)
         self.assertFalse(u.start())       # из исходников ничего не ставим
 
     def test_older_same_and_ten(self):
-        for v, new in (("3.7", False), ("3.8", False), ("3.8.1", True), ("3.10", True)):
+        for v, new in (("3.8", False), ("3.9", False), ("3.9.1", True), ("3.10", True)):
             self.publish(v)
             self.assertEqual(bool(self.make().check()), new, v)
 
-    def test_replaced_files_are_refused(self):
-        self.files["update.json"] = self.files["update.json"].replace(b"9.1", b"9.2")
+    def test_wrong_releases(self):
+        self.rel["assets"].pop()
         self.assertIsNone(self.make().check())
-        self.publish("9.1")
-        self.files["update.sig"] = os.urandom(len(self.files["update.sig"]))
-        self.assertIsNone(self.make().check())
+        for change in ({"browser_download_url": "https://evil.example/LimitStick-Setup.exe"}, {"digest": None}, {"size": 0}):
+            self.publish("9.1", **change)
+            with self.assertRaises(ValueError):
+                self.make().check()
         self.publish("9.1")
         u = self.make()
         u.check()
-        self.files["s.exe"] = self.exe[:-1] + b"!"
+        self.exe = self.exe[:-1] + b"!"   # файл испортился по дороге
         with self.assertRaises(ValueError):
             u.download()
         self.assertEqual([f for f in (config.DATA / "update").iterdir() if f.stat().st_size], [])
-        self.publish("9.1", app="Other")
-        self.assertIsNone(self.make().check())
-
-    def test_real_keys(self):
-        self.assertEqual(len(updates.KEYS), 2)
-        self.assertTrue(all(k.bit_length() == 3072 for k in updates.KEYS))
         with self.assertRaises(ValueError):
             updates.Updates(config.Settings())._get("http://x", 10)
 
@@ -608,7 +587,8 @@ class TestWeb(unittest.TestCase):
         root = Path(__file__).parents[1]
         fw = re.search(r'FW = "([\d.]+)"', (root / "firmware/limitstick/limitstick.ino").read_text("utf-8")).group(1)
         inst = re.search(r'VERSION = "([\d.]+)"', (root / "installer/setup.py").read_text("utf-8")).group(1)
-        self.assertEqual({config.VERSION, fw, inst}, {config.VERSION})
+        self.assertEqual(inst, config.VERSION)
+        self.assertLessEqual(updates.number(fw), updates.number(config.VERSION))   # прошивка может не меняться
 
     def test_pages(self):
         for p in ("/", "/api/state", "/api/history?range=7d", "/api/insights", "/api/projects", "/api/live"):
