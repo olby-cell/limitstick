@@ -133,6 +133,7 @@ class TestAlerts(unittest.TestCase):
     def run_steps(self, steps):
         said, s = [], config.Settings()
         m = Monitor(s, notify=lambda t, b: said.append(t))
+        self.addCleanup(m.history.db.close)
         m.key_source = Fake()
         for x in steps:
             m.key_source.next = x
@@ -424,6 +425,8 @@ class TestWeb(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
+        with cls.m.history.lock:
+            cls.m.history.db.close()
 
     def call(self, path, body=None, **headers):
         r = urllib.request.Request("http://127.0.0.1:8791" + path, None if body is None else json.dumps(body).encode(), headers)
