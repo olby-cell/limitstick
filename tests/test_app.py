@@ -257,6 +257,13 @@ class TestClaude(unittest.TestCase):
             claude.disconnect()
             self.assertEqual(json.loads(claude.SETTINGS.read_text("utf-8")), foreign)
             self.assertFalse(claude.connected())
+            claude.connect_statusline()
+            self.assertIn("statusline", json.loads(claude.SETTINGS.read_text("utf-8"))["statusLine"]["command"])
+            claude.SETTINGS.write_text(json.dumps({"statusLine": {"type": "command", "command": "mine.sh"}}), "utf-8")
+            claude.disconnect_statusline()
+            with self.assertRaises(FileExistsError):
+                claude.connect_statusline()
+            self.assertEqual(json.loads(claude.SETTINGS.read_text("utf-8"))["statusLine"]["command"], "mine.sh")
             claude.SETTINGS.write_text("{broken", "utf-8")
             with self.assertRaises(ValueError):
                 claude.connect()

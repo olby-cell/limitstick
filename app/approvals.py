@@ -18,7 +18,7 @@ import config
 from config import DATA, log
 
 PAIR = DATA / "pair.bin"
-STICK_USB = (0x1A86, 0x55D4)
+STICK_USB = {(0x1A86, 0x55D4), (0x0403, 0x6001)}   # Plus2 и Plus
 MAX_TEXT = 600
 HOLD = 590                       # Claude Code ждёт hook до 600 с
 ASK_TOOLS = ("AskUserQuestion", "ExitPlanMode")
@@ -127,7 +127,7 @@ class Approvals:
         """Передаёт стику новый ключ по USB. Возвращает код ошибки или None."""
         import serial
         from serial.tools import list_ports
-        port = next((p.device for p in list_ports.comports() if (p.vid, p.pid) == STICK_USB), None)
+        port = next((p.device for p in list_ports.comports() if (p.vid, p.pid) in STICK_USB), None)
         if not port:
             return "no_usb"
         key = secrets.token_bytes(32)

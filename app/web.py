@@ -1,6 +1,7 @@
 """HTTP: панель (только с этого компьютера), данные для стика (только локальная сеть), автопоиск."""
 import ipaddress
 import json
+import os
 import socket
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -156,6 +157,18 @@ class Handler(BaseHTTPRequestHandler):
             if "source" in body:
                 m.refresh()
             return self._send(200, self.settings.values)
+        if path == "/api/quit":          # установщик закрывает приложение перед обновлением
+            self._send(200, {"ok": True})
+            log.info("Выключено установщиком")
+            return self.server.on_quit()
+        if path in ("/api/statusline/connect", "/api/statusline/disconnect") and not config.DEMO:
+            try:
+                (claude.connect_statusline if path.endswith("/connect") else claude.disconnect_statusline)()
+            except FileExistsError:
+                return self._send(400, {"error": "statusline_busy"})
+            except (OSError, ValueError):
+                return self._send(400, {"error": "claude_settings"})
+            return self._send(200, {"ok": True})
         if path == "/api/refresh":
             m.refresh()
             return self._send(200, {"ok": True})
@@ -197,6 +210,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    on_quit = staticmethod(lambda: os._exit(0))   # пока значок в трее не готов, закрываемся сразу
     allow_reuse_address = False  # иначе Windows позволит запустить две копии на одном порту
 
 

@@ -7,6 +7,7 @@ import ctypes
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 from ctypes import wintypes
@@ -182,4 +183,35 @@ def connect():
 
 
 def disconnect():
-    _write(_without_ours(_read()))
+    data = _read()
+    clean = _without_ours(data)
+    if clean != data:
+        _write(clean)
+
+
+# ---------- лимиты без ключа: строка состояния Claude Code ----------
+def _statusline_command():
+    if getattr(sys, "frozen", False):
+        path = Path(sys.executable).with_name("limitstick-statusline.exe")
+        return f'"{path.as_posix()}"'
+    return f'py "{Path(__file__).with_name("statusline.py").as_posix()}"'
+
+
+def _our_statusline(data):
+    s = data.get("statusLine")
+    cmd = str(s.get("command", "")) if isinstance(s, dict) else ""
+    return cmd == _statusline_command() or "limitstick-statusline.exe" in cmd
+
+
+def connect_statusline():
+    data = _read()
+    if data.get("statusLine") and not _our_statusline(data):
+        raise FileExistsError("statusLine")     # у человека уже своя строка состояния
+    _write({**data, "statusLine": {"type": "command", "command": _statusline_command()}})
+
+
+def disconnect_statusline():
+    data = _read()
+    if _our_statusline(data):
+        del data["statusLine"]
+        _write(data)

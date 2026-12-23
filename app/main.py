@@ -58,7 +58,7 @@ def icon_image(cur, err):
     return img
 
 
-def run_tray(monitor, settings):
+def run_tray(monitor, settings, httpd):
     import pystray
     from pystray import Menu, MenuItem as Item
 
@@ -98,10 +98,14 @@ def run_tray(monitor, settings):
     cur, _, err, _, _ = monitor.snapshot()
     icon = pystray.Icon("limitstick", icon_image(cur, err), "LimitStick", menu)
     monitor.listeners.append(update)
+    httpd.on_quit = icon.stop
     icon.run()
 
 
 def main():
+    if "--uninstall" in sys.argv:
+        import uninstall
+        return uninstall.main()
     setup_log()
     if running():
         log.info("Уже запущено, открываю панель")
@@ -125,8 +129,10 @@ def main():
     if not config.DEMO and not monitor.key_source and "--quiet" not in sys.argv:
         webbrowser.open(URL)  # первый запуск: сразу показываем настройку
     if "--no-tray" in sys.argv:
-        threading.Event().wait()
-    run_tray(monitor, settings)
+        stop = threading.Event()
+        httpd.on_quit = stop.set
+        return stop.wait()
+    run_tray(monitor, settings, httpd)
 
 
 if __name__ == "__main__":
