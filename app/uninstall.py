@@ -7,6 +7,7 @@ import sys
 import winreg
 from pathlib import Path
 
+import autostart
 import claude
 import config
 
@@ -33,6 +34,7 @@ def main():
                    creationflags=0x08000000, capture_output=True)
     home = Path(sys.executable).parent
     try:
+        autostart.set_enabled(False)
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG) as k:
             for name in ("DesktopLink", "MenuLink"):
                 link = Path(winreg.QueryValueEx(k, name)[0])

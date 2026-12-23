@@ -486,6 +486,21 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(d("Bash", {"command": "echo \u202e\U0001F600"})[1], "echo ??")
         self.assertIn("github: create", d("mcp__github__create", {"a": 1})[1])
 
+    def test_autostart(self):
+        import autostart
+        old = autostart.NAME
+        autostart.NAME = "LimitStick-test"
+        try:
+            h = {"X-LimitStick": "1"}
+            for on in (True, False, False):
+                self.assertEqual(json.loads(self.call("/api/autostart", {"on": on}, **h)[1]), {"on": on})
+                self.assertEqual(json.loads(self.call("/api/state")[1])["autostart"], on)
+            self.assertEqual(self.call("/api/autostart", {"on": "yes"}, **h)[0], 400)
+            self.assertEqual(self.call("/api/autostart", {"on": True})[0], 403)
+        finally:
+            autostart.set_enabled(False)
+            autostart.NAME = old
+
     def test_pages(self):
         for p in ("/", "/api/state", "/api/history?range=7d", "/api/insights", "/api/projects", "/api/live"):
             self.assertEqual(self.call(p)[0], 200, p)

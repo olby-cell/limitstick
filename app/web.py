@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import autostart
 import claude
 import config
 from config import DISCOVERY_PORT, PORT, log
@@ -66,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/":
             return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/state":
-            return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values})
+            return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values, "autostart": autostart.enabled()})
         if url.path == "/api/live":
             return self._send(200, {**self.monitor.live(), "hooks": claude.connected(),
                                     "paired": bool(self.monitor.approvals.key) and claude.connected(True)})
@@ -157,6 +158,15 @@ class Handler(BaseHTTPRequestHandler):
             if "source" in body:
                 m.refresh()
             return self._send(200, self.settings.values)
+        if path == "/api/autostart" and not config.DEMO:
+            if not isinstance(body.get("on"), bool):
+                return self._send(400, {"error": "bad_value"})
+            try:
+                autostart.set_enabled(body["on"])
+            except OSError as e:
+                log.warning("Автозапуск не изменён: %s", e)
+                return self._send(400, {"error": "autostart"})
+            return self._send(200, {"on": autostart.enabled()})
         if path == "/api/quit":          # установщик закрывает приложение перед обновлением
             self._send(200, {"ok": True})
             log.info("Выключено установщиком")

@@ -106,7 +106,7 @@ def install_app(job, _):
     for _i in range(60):
         state = app_running()
         if state:
-            return {"has_key": state["has_key"], "version": state["version"]}
+            return {"has_key": state["has_key"], "version": state["version"], "autostart": state["autostart"]}
         time.sleep(0.5)
     raise Fail("app_off")
 
@@ -296,7 +296,8 @@ def claude_ai(_job, _):
     return {}
 
 
-def finish(_job, _):
+def finish(_job, body):
+    app("/api/autostart", {"on": body.get("autostart") is True})
     open_window("http://localhost:8770/", "1180,880")
     threading.Timer(1.5, lambda: os._exit(0)).start()
     return {}
