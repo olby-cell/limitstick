@@ -22,7 +22,7 @@ Pip lives on an M5StickC Plus2, a pocket-sized screen with buttons. His cheeks a
 - **PC load:** NVIDIA GPU load, temperature and memory, CPU and RAM.
 - **Windows prompts:** Pip notices the "Do you want to allow this app to make changes?" window and calls you.
 - **A dashboard on your computer:** charts, tokens by project, every setting. The stick is optional.
-- **A page for your phone:** Pip, the limits, charts, projects, computer load, the stick and its settings. Off by default, see [Phone](#phone).
+- **A page for your phone (beta):** Pip, the limits, charts, projects, computer load, the stick and its settings. Off by default, see [Phone](#phone).
 
 ![Scene sets](docs/scenes.png)
 
@@ -49,6 +49,8 @@ New versions show up in the dashboard. Nothing is downloaded or installed until 
 | Power | same as a side button | 3 s: power off |
 
 ## Phone
+
+**Beta:** the page is new and has been tried on few phones. [Tell me how it works on yours](https://github.com/olby-cell/limitstick/issues/new/choose).
 
 The phone page has six tabs: Home with Pip, the limits and what Claude Code is doing, then Charts, Projects, Computer, Stick and Settings. From it you can refresh the limits, find the stick, send it a message, test its signals and change settings. The page is off by default.
 

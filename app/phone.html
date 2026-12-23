@@ -455,7 +455,7 @@ function notice(){
   show($("retry"),!["loading","nodata","stale","aged","missing"].includes(k));put($("retry"),L.retry);
 }
 function header(){
-  const t=find(cur);put($("title"),!t||cur==="home"?"LimitStick":t.title[L===T.ru?0:1]);
+  const t=find(cur);put($("title"),!t||cur==="home"?L===T.ru?"LimitStick, бета":"LimitStick beta":t.title[L===T.ru?0:1]);
   let s="",k="";
   if(conn==="ok"){
     const lim=[D.session_left!=null?`${L.s5} ${D.session_left}%`:"",D.week_left!=null?`${L.sw} ${D.week_left}%`:""].filter(Boolean).join(", ");
