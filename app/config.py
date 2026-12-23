@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.2"
+VERSION = "3.3"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -43,6 +43,7 @@ SCHEMA = {
     "pc_items":      (31,     (1, 31)),       # видеокарта, её температура и память, процессор, ОЗУ
     "done_min":      (15,     (0, 3600)),     # о коротких ответах не сигналим, сек
     "approve":       (True,   bool),          # разрешать и запрещать кнопками связанного стика
+    "approve_quick": (True,   bool),          # M5 разрешает сразу, не открывая описание
     "pc_awake":      (True,   bool),          # нагрузка и часы не притухают
     "stop_when_here": (True,  bool),          # не повторять, если человек уже за компьютером
 }

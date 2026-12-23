@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.2";
+const char* FW = "3.3";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -48,7 +48,7 @@ String err = "";
 
 // настройки из панели (запоминаются в стике)
 int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10;
-bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true;
+bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
 int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
@@ -723,6 +723,7 @@ void applyConfig(JsonObject c) {
   cfgWf = c["wf"] | true;
   cfgHere = c["here"] | true;
   cfgAwake = c["awake"] | true;
+  cfgQuick = c["quick"] | true;
   cfgW1 = c["w1"] | 20;
   cfgW2 = c["w2"] | 10;
   for (int e = 0; e < EVENTS; e++) {

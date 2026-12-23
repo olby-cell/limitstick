@@ -14,7 +14,7 @@ int askPos = -1;                      // -1 — Пип, дальше прокр�
 String answerQuery;                   // ответ, который ждёт отправки (под netMux)
 volatile int answerState = 0;         // 0 нет, 1 отправляется, 2 принят, 3 не принят
 String answerGiven;
-unsigned long answerAt = 0;
+unsigned long answerAt = 0, askAt = 0;
 const int ASK_ROWS = 6;
 
 bool fromHex(const String& s, uint8_t* out, size_t n) {
@@ -109,6 +109,7 @@ bool applyAsk(JsonObject a) {
   askInfo = q["info"] | false;
   askId = id;
   askPos = -1;
+  askAt = millis();
   askOpen = true;
   answerState = 0;
   return true;
@@ -122,6 +123,8 @@ String askButton(int i) {
   return askCan && i == 0 ? L("Разрешить", "Allow") : L("Запретить", "Deny");
 }
 
+bool askQuick() { return cfgQuick && askCan; }     // разрешить можно, не открывая текст
+
 void askMove(int d) {
   tone(2600, 12);
   int step = askPos >= 0 && askPos < askScrolls() ? 3 : 1, last = askScrolls() + askButtons();
@@ -131,6 +134,10 @@ void askMove(int d) {
 
 void askSelect() {
   int b = askChosen();
+  if (askPos < 0 && askQuick()) {           // быстрый ответ с первого экрана
+    if (millis() - askAt < 900) return;     // нажали раньше, чем увидели вопрос
+    b = 0;
+  }
   if (b < 0) { askMove(1); return; }        // M5 до конца текста просто листает дальше
   tone(3200, 18);
   if (askInfo) { askOpen = false; return; }
@@ -200,14 +207,29 @@ void drawAsk() {
     cv.drawString(askInfo ? L("вопрос!", "a question") : L("хозяин?", "please?"), 134, 52);
     cv.setFont(&FONT_SM);
     cv.setTextColor(BROWN);
-    cv.drawString(fitLine(askTitle, 104), 134, 76);
-    cv.drawString(fitLine(clProject, 104), 134, 92);
-    cv.fillRoundRect(6, 114, 228, 18, 6, P_INK);
+    cv.drawString(fitLine(askTitle, 104), 134, 74);
+    cv.setTextColor(P_INK);                 // начало описания, чтобы не разрешать вслепую
+    String all = askLines.empty() ? String() : askLines[0], first = fitLine(all, 102);
+    cv.drawString(first, 134, 89);
+    String rest = all.substring(first.length());
+    rest.trim();
+    cv.drawString(fitLine(rest, 102), 134, 102);
     cv.setTextDatum(middle_center);
-    cv.setTextColor(P_CREAM);
-    cv.drawString(L("вниз: подробнее и ответ", "down: details and answer"), 126, 123);
-    int y = 120 + (frame / 12) % 3;
-    cv.fillTriangle(20, y, 30, y, 25, y + 5, C_ACCENT);
+    int y = 121 + (frame / 12) % 3;
+    if (askQuick()) {
+      cv.fillRoundRect(4, 113, 128, 20, 6, 0x1C6B45);
+      cv.setTextColor(P_WHITE);
+      cv.drawString(L("M5: разрешить", "M5: allow"), 68, 123);
+      cv.fillRoundRect(136, 113, 100, 20, 6, P_INK);
+      cv.setTextColor(P_CREAM);
+      cv.drawString(L("читать", "read"), 194, 123);
+      cv.fillTriangle(152, y, 162, y, 157, y + 5, C_ACCENT);
+    } else {
+      cv.fillRoundRect(4, 113, 232, 20, 6, P_INK);
+      cv.setTextColor(P_CREAM);
+      cv.drawString(L("вниз: подробнее и ответ", "down: details and answer"), 126, 123);
+      cv.fillTriangle(20, y, 30, y, 25, y + 5, C_ACCENT);
+    }
     return;
   }
   cv.fillScreen(C_BG);
