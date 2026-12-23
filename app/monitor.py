@@ -10,6 +10,7 @@ from claude import ClaudeState
 from config import DATA, DEMO, SOUNDS, log
 from history import KEEP, WINDOW, History, forecast, insights, spark
 from pc import PcLoad
+from uac import UacWatch
 from source import (CLAUDE_CODE_FILE, ClaudeCodeSource, DemoSource, FetchError, KeySource, demo_used, demo_week)
 
 POLL = 60          # не чаще раза в минуту
@@ -60,6 +61,7 @@ class Monitor:
         self.notify = notify
         self.claude = ClaudeState(settings)
         self.pc = PcLoad()
+        self.uac = UacWatch()
         self.approvals = Approvals(settings, self.claude, lambda: time.time() - self.stick["seen"] < 20)
         self.lock = threading.Lock()
         self.wake = threading.Event()
@@ -211,12 +213,13 @@ class Monitor:
         s = self.settings
         out = {"now": now, "tz": time.localtime(now).tm_gmtoff, "demo": DEMO, "ping": self.ping,
                "msg_id": self.msg["id"], "msg": self.msg["text"],
-               "test_id": self.test["id"], "test": self.test["ev"], "claude": self.claude.summary(),
+               "test_id": self.test["id"], "test": self.test["ev"], "claude": self.claude.summary(), "uac": self.uac.summary(),
                "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
                        "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
                        "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "ru": s["lang"] == "ru",
                        "scr": s["screens"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
-                       "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit")}}
+                       "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit"),
+                       "uac": self.signal("uac")}}
         if ask := self.approvals.current():
             out["ask"] = ask
         if want_pc:

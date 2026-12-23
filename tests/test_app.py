@@ -22,6 +22,7 @@ import history  # noqa: E402
 import pc  # noqa: E402
 import projects  # noqa: E402
 import source  # noqa: E402
+import uac  # noqa: E402
 import web  # noqa: E402
 from monitor import Monitor  # noqa: E402
 
@@ -187,6 +188,25 @@ class TestPc(unittest.TestCase):
         self.assertTrue(0 <= d["cpu"] <= 100 and 0 < d["ram"] <= 100 and d["ram_used"] < d["ram_total"], d)
 
 
+class TestUac(unittest.TestCase):
+    def test_process_list(self):
+        self.assertTrue(uac.process_running(Path(sys.executable).name.lower()))
+        self.assertFalse(uac.process_running("no-such-program.exe"))
+
+    def test_signal_only_when_window_stays(self):
+        on = [True]
+        w = uac.UacWatch(lambda: on[0])
+        w.step(100)
+        w.step(101)
+        self.assertEqual(w.summary(), {"on": False, "id": 0})
+        w.step(103)
+        w.step(110)
+        self.assertEqual(w.summary(), {"on": True, "id": 1})
+        on[0] = False
+        w.step(111)
+        self.assertEqual(w.summary(), {"on": False, "id": 1})
+
+
 class TestClaude(unittest.TestCase):
     def setUp(self):
         self.idle = 1000
@@ -301,7 +321,7 @@ class TestWeb(unittest.TestCase):
         d = json.loads(b)
         self.assertEqual((code, d["ok"], d["session_used"]), (200, True, 25))
         self.assertEqual(self.m.dashboard()["stick"]["bat"], 77)
-        self.assertLess(len(b), 2000)
+        self.assertLess(len(b), 2300)
 
     def test_foreign_requests_refused(self):
         self.assertEqual(self.call("/api/state", Host="evil.example")[0], 403)

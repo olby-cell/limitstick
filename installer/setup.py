@@ -24,7 +24,7 @@ from pathlib import Path
 import serial
 from serial.tools import list_ports
 
-VERSION = "3.4"
+VERSION = "3.5"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 PAYLOAD = HERE / "payload"
 TARGET = Path(os.environ.get("LIMITSTICK_TARGET") or Path(os.environ["LOCALAPPDATA"]) / "Programs" / "LimitStick")

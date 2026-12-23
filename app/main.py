@@ -123,7 +123,7 @@ def main():
                 log.exception("Журналы Claude Code")
             time.sleep(120)
 
-    for job in (httpd.serve_forever, discovery, monitor.run, monitor.pc.run, scan):
+    for job in (httpd.serve_forever, discovery, monitor.run, monitor.pc.run, monitor.uac.run, scan):
         threading.Thread(target=job, daemon=True).start()
     log.info("LimitStick %s: %s", config.VERSION, URL)
     if not config.DEMO and not monitor.key_source and "--quiet" not in sys.argv:
