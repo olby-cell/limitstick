@@ -78,11 +78,11 @@ class Phone:
     def on(self):
         return bool(self.settings["phone"] and self.token)
 
-    def set_enabled(self, on=None, control=None):
+    def set_enabled(self, on=None, control=None, approve=None):
         with self.lock:
             if on and not self.token:
                 self._new_token()
-            self.settings.update({k: v for k, v in (("phone", on), ("phone_control", control)) if v is not None})
+            self.settings.update({k: v for k, v in (("phone", on), ("phone_control", control), ("phone_approve", approve)) if v is not None})
 
     def reset(self):
         """Новая ссылка, старая сразу перестаёт работать."""
@@ -101,7 +101,7 @@ class Phone:
 
     def info(self):
         url = self.url() if self.on else None
-        return {"on": self.on, "control": self.settings["phone_control"], "url": url, "qr": self._matrix(url) if url else None}
+        return {"on": self.on, "control": self.settings["phone_control"], "approve": self.settings["phone_approve"], "url": url, "qr": self._matrix(url) if url else None}
 
     def _matrix(self, url):
         old, rows = self._qr
@@ -179,11 +179,12 @@ class Phone:
 
     # ---------- что умеет телефон ----------
     def _run(self, op, a, m, projects):
-        read = {"home": lambda: {**m.phone(full=True), "control": self.settings["phone_control"]},
+        read = {"home": lambda: {**m.phone(full=True), "control": self.settings["phone_control"], "approve": m.approvals.phone_on()},
+                "asks": lambda: self._asks(m),
                 "live": m.phone_live, "stick": m.phone_stick, "insights": m.insights, "projects": projects.summary,
                 "history": lambda: self._history(a, m), "settings": self._settings}
         change = {"refresh": lambda: self._refresh(m), "ping": m.send_ping, "message": lambda: self._message(a, m),
-                  "test": lambda: self._test(a, m), "set": lambda: self._set(a)}
+                  "test": lambda: self._test(a, m), "set": lambda: self._set(a), "answer": lambda: self._answer(a, m)}
         if op in read:
             return read[op]()
         if op not in change:
@@ -224,6 +225,21 @@ class Phone:
         if now - self._refreshed >= 5:             # частые нажатия не превращаются в частые запросы к сервису
             self._refreshed = now
             m.refresh()
+
+    @staticmethod
+    def _asks(m):
+        if not m.approvals.phone_on():
+            raise OpError({"error": "readonly"})
+        return {"items": m.approvals.phone_items()}
+
+    @staticmethod
+    def _answer(a, m):
+        if not m.approvals.phone_on():
+            raise OpError({"error": "readonly"})
+        if a.get("d") not in ("allow", "deny"):
+            raise bad("d")
+        if not m.approvals.decide(str(a.get("id")), a["d"], "phone"):
+            raise OpError({"error": "gone"})
 
     @staticmethod
     def _message(a, m):

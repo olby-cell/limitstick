@@ -35,7 +35,7 @@ PROJECT = "ZebraSecretProject"
 KEYS = {"now", "ts", "lang", "demo", "ok", "error", "stale", "session_left", "session_reset", "week_left", "week_reset", "eta",
         "warn1", "warn2", "week1", "week2", "pip_set", "party_sec", "claude"}
 CLAUDE_KEYS = {"st", "sec", "count", "done_ago"}
-INFO = {"on", "url", "qr", "control"}
+INFO = {"on", "url", "qr", "control", "approve"}
 APP = Path(config.__file__).parent
 FILES = ("/m", "/m/pip.js", "/m/icon.png", *(f"/m/{n}.js" for n in ("net", "ui", "charts", "projects", "pc", "stick", "settings")))
 READ = ("home", "live", "history", "insights", "projects", "stick", "settings")
@@ -69,9 +69,9 @@ class TestToken(unittest.TestCase):
 
     def test_off_by_default(self):
         self.assertEqual(config.SCHEMA["phone"], (False, bool))
-        self.assertFalse({"phone", "phone_control"} & config.STICK_KEYS)
+        self.assertFalse({"phone", "phone_control", "phone_approve"} & config.STICK_KEYS)
         self.assertFalse(self.p.on)
-        self.assertEqual(self.p.info(), {"on": False, "url": None, "qr": None, "control": True})
+        self.assertEqual(self.p.info(), {"on": False, "url": None, "qr": None, "control": True, "approve": False})
         for v in ("", None, "x"):
             self.assertFalse(self.p.check(v), repr(v))
 
@@ -292,7 +292,7 @@ class TestPhoneWeb(unittest.TestCase):
         fresh()
 
     def setUp(self):
-        self.api("/api/phone", {"on": False, "control": True})
+        self.api("/api/phone", {"on": False, "control": True, "approve": False})
         self.assertEqual((self.s["phone"], self.s["phone_control"]), (False, True))
 
     def call(self, path, body=None, ip=LAN, host="", headers=None):
@@ -369,7 +369,7 @@ class TestPhoneWeb(unittest.TestCase):
     def test_everything_closed_when_off(self):
         self.turn_on()
         self.op("home")
-        off = {"on": False, "url": None, "qr": None, "control": True}
+        off = {"on": False, "url": None, "qr": None, "control": True, "approve": False}
         self.assertEqual(self.api("/api/phone", {"on": False}), (200, off))
         self.assertEqual(self.api("/api/phone"), (200, off))
         ping = self.m.ping
@@ -478,6 +478,48 @@ class TestPhoneWeb(unittest.TestCase):
             t.join()
         self.assertEqual((len(out), sum(d["ok"] for d in out), self.m.ping), (6, 1, ping + 1))
 
+    def test_answer_from_phone(self):
+        """Работает и без стика, но только после отдельного разрешения в панели."""
+        self.turn_on(approve=False)
+        a, hook = self.m.approvals, {"hook_event_name": "PermissionRequest", "session_id": "ph", "cwd": "C:/w/shop"}
+        self.assertEqual((self.err("asks"), self.err("answer", {"id": "0" * 32, "d": "allow"}), self.op("home")["approve"]), ("readonly", "readonly", False))
+        self.assertIsNone(a.handle({**hook, "tool_name": "Bash", "tool_input": {"command": "x"}}, None))
+        self.turn_on(approve=True)
+        self.addCleanup(lambda: self.api("/api/phone", {"approve": False}))
+        self.assertEqual((self.op("home")["approve"], self.op("asks")), (True, {"items": []}))
+        def ask(tool="Bash", **inp):
+            out = []
+            th = threading.Thread(target=lambda: out.append(a.handle({**hook, "tool_name": tool, "tool_input": inp}, None)))
+            th.start()
+            for _ in range(100):
+                items = self.op("asks")["items"]
+                if items:
+                    return th, out, items[0]
+                time.sleep(0.02)
+        self.m.claude.idle, old = lambda: 9999, self.m.claude.idle
+        try:
+            with mock.patch("approvals._closed", return_value=False):
+                for d in ("allow", "deny"):
+                    th, out, i = ask(command="npm test \u202e" + "y" * 900)
+                    self.assertEqual((i["allow"], i["info"], i["project"]), (True, False, "shop"))
+                    self.assertIn("\ufffd", i["text"])                       # скрытый знак виден
+                    self.assertEqual(self.err("answer", {"id": i["id"], "d": "yes"}), "bad_value")
+                    self.assertEqual(self.err("answer", {"id": "0" * 32, "d": d}), "gone")
+                    self.op("answer", {"id": i["id"], "d": d})
+                    th.join(5)
+                    self.assertEqual(out[0]["hookSpecificOutput"]["decision"]["behavior"], d)
+                    self.assertEqual(self.err("answer", {"id": i["id"], "d": d}), "gone")
+                th, out, i = ask(command="z" * 13000)                        # не поместилось: только запретить
+                self.assertEqual((i["allow"], self.err("answer", {"id": i["id"], "d": "allow"})), (False, "gone"))
+                self.op("answer", {"id": i["id"], "d": "deny"})
+                th.join(5)
+        finally:
+            self.m.claude.idle = old
+        a.phone_seen = 0                                                      # страница закрыта: терминал не ждёт
+        self.assertIsNone(a.handle({**hook, "tool_name": "Bash", "tool_input": {"command": "x"}}, None))
+        self.assertEqual(self.api("/api/settings", {"phone_approve": True})[0], 400)
+        self.assertEqual(self.err("set", {"changes": {"phone_approve": True}}), "bad_value")
+
     def test_old_time(self):
         self.turn_on()
         ping, now = self.m.ping, int(time.time())
@@ -537,7 +579,7 @@ class TestPhoneWeb(unittest.TestCase):
         for p in ("/", "/api/state", "/api/live", "/api/history", "/api/insights", "/api/projects", "/api/phone", "/api/settings", "/answer?id=1&d=allow&mac="):
             for host in ("", f"127.0.0.1:{config.PORT}"):       # поддельный Host не помогает
                 self.assertEqual(self.call(p, headers=h, host=host)[0], 403, (p, host))
-        for p, b in (("/api/settings", {"bright": 77}), ("/api/phone", {"on": False}), ("/api/phone", {"control": True}), ("/api/phone/reset", {}), ("/api/quit", {}),
+        for p, b in (("/api/settings", {"bright": 77}), ("/api/phone", {"on": False}), ("/api/phone", {"control": True, "approve": False}), ("/api/phone/reset", {}), ("/api/quit", {}),
                      ("/api/key", {"key": "x"}), ("/api/key/delete", {}), ("/api/stick/message", {"text": "x"}), ("/hook", {}), ("/m/data", {}), ("/m", {}), ("/m/net.js", {})):
             for host in ("", f"127.0.0.1:{config.PORT}"):
                 self.assertIn(self.call(p, b, headers=h, host=host)[0], (403, 404) if p.startswith("/m") else (403,), (p, host))
@@ -548,7 +590,7 @@ class TestPhoneWeb(unittest.TestCase):
     def test_home(self):
         self.turn_on()
         d = self.op("home")
-        self.assertEqual((set(d), set(d["claude"])), (KEYS | {"control", "forecast", "source"}, CLAUDE_KEYS | {"project"}))
+        self.assertEqual((set(d), set(d["claude"])), (KEYS | {"control", "approve", "forecast", "source"}, CLAUDE_KEYS | {"project"}))
         self.assertEqual((d["session_left"], d["week_left"], d["control"], d["source"]), (75, 60, True, "key"))
         self.assertEqual(set(d["forecast"]), {"rate", "proj", "safe_rate", "week_proj", "week_pace"})
         self.assertTrue(all(v is None or type(v) in (int, float) for v in d["forecast"].values()), d["forecast"])
@@ -678,7 +720,7 @@ class TestPhoneWeb(unittest.TestCase):
     def test_forbidden_ops(self):
         self.turn_on()
         before = dict(self.s.values)
-        for name in ("key", "set_key", "key/delete", "quit", "pair", "unpair", "stick/pair", "approve", "answer", "hooks", "autostart", "update", "update/install",
+        for name in ("key", "set_key", "key/delete", "quit", "pair", "unpair", "stick/pair", "approve", "hooks", "autostart", "update", "update/install",
                      "stick/update", "phone", "phone/reset", "reset", "source", "state", "", "Home", "home ", "_send", "__init__", "/api/quit"):
             self.assertEqual(self.err(name), "bad_op", name)
         self.assertEqual((self.s.values, self.quits), (before, []))
@@ -696,7 +738,7 @@ class TestPhoneWeb(unittest.TestCase):
             self.op(name, {"range": "5h"} if name == "history" else {})
         self.assertIs(self.op("home")["control"], False)
         self.assertEqual(self.err("quit"), "bad_op")
-        self.api("/api/phone", {"control": True})
+        self.api("/api/phone", {"control": True, "approve": False})
         self.assertIs(self.op("home")["control"], True)
         self.op("ping")
 
@@ -721,10 +763,10 @@ class TestPhoneWeb(unittest.TestCase):
         self.assertEqual(self.api("/api/settings", {"bright": 128})[0], 200)       # остальные настройки меняются как раньше
 
     def test_api_checks(self):
-        for bad in ({"on": "yes"}, {"on": 1}, {"on": None}, {}, {"control": "no"}, {"control": 0}, {"control": None}, {"on": True, "control": 1}, {"on": 1, "control": False}):
+        for bad in ({"on": "yes"}, {"on": 1}, {"on": None}, {}, {"control": "no"}, {"control": 0}, {"control": None}, {"on": True, "control": 1}, {"on": 1, "control": False, "approve": False}):
             self.assertEqual(self.api("/api/phone", bad), (400, {"error": "bad_value"}), bad)
             self.assertEqual((self.s["phone"], self.s["phone_control"]), (False, True), bad)
-        for p, b in (("/api/phone", {"on": True}), ("/api/phone", {"control": False}), ("/api/phone/reset", {})):
+        for p, b in (("/api/phone", {"on": True}), ("/api/phone", {"control": False, "approve": False}), ("/api/phone/reset", {})):
             self.assertEqual(self.call(p, b, ip="127.0.0.1")[0], 403)               # без X-LimitStick
             self.assertEqual(self.api(p, b, host="evil.example")[0], 403)
         self.assertEqual(self.api("/api/phone", host="evil.example")[0], 403)

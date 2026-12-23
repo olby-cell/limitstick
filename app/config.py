@@ -36,6 +36,7 @@ SCHEMA = {
     "check_updates": (True,   bool),
     "hooks":         (False,  bool),          # сигналы подключены к Claude Code, пока приложение работает
     "phone":         (False,  bool),          # страница для телефона, меняется только через /api/phone
+    "phone_approve": (False,  bool),          # отвечать с телефона на запросы разрешения, тоже только через /api/phone
     "phone_control": (True,   bool),          # менять настройки и управлять стиком с телефона, тоже только через /api/phone
     "bright":        (128,    (10, 255)),
     "dim_after":     (0,      (0, 3600)),     # сек, 0 — не притухать

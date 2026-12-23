@@ -14,7 +14,7 @@ ru:{
   same:"Время начала и конца совпадает: тихих часов нет.",pcLead:"Что показывать на экране нагрузки.",langNote:"Язык сменится и на компьютере, и на стике.",
   stick:"Яркость, звук и общая громкость, сценки Пипа и набор экранов — на вкладке «Стик».",open:"Открыть «Стик»",view:"На компьютере включён режим просмотра",load:"Загружаю настройки…",retry:"Повторить",noLoad:"Настройки не загрузились.",
   onlyLead:"Эти настройки по ссылке с телефона не меняются: если ссылка попадёт к другому человеку, он не получит доступ к аккаунту и компьютеру.",
-  only:[["Session key","Даёт доступ к вашему аккаунту claude.ai."],["Ответы на запросы разрешения","Разрешают Claude Code выполнять действия на компьютере."],["Запуск вместе с Windows","Меняет автозагрузку Windows."],["Обновления","Устанавливают программу на компьютер."]]},
+  only:[["Session key","Даёт доступ к вашему аккаунту claude.ai."],["Разрешение отвечать на запросы Claude","Кнопки «Разрешить» и «Запретить» на телефоне включаются в панели."],["Запуск вместе с Windows","Меняет автозагрузку Windows."],["Обновления","Устанавливают программу на компьютер."]]},
 en:{
   gr:{warn:"Limit warnings",quiet:"Quiet hours",wait:"Signal: answer needed",uac:"Signal: Windows asks for permission",done:"Signal: Claude finished",bg:"Signal: work continues in the background",limit:"Signal: limit",screen:"Stick screen",pc:"Computer load",other:"General",only:"Only on the computer"},
   set:{warn1:"Warn when left, %",warn2:"Warn again when left, %",warn_forecast:"Warn if the limit won't last until reset",week1:"Weekly limit: warn when left, %",week2:"Weekly limit: warn again, %",quiet_from:"Stay quiet from",quiet_to:"Stay quiet until",
@@ -27,7 +27,7 @@ en:{
   same:"Start and end are the same, so there are no quiet hours.",pcLead:"What to show on the load screen.",langNote:"This also changes the language on the computer and the stick.",
   stick:"Brightness, sound and master volume, Pip scenes and the set of screens are on the Stick tab.",open:"Open Stick",view:"View only mode is on",load:"Loading settings…",retry:"Try again",noLoad:"The settings didn't load.",
   onlyLead:"These can't be changed through the phone link: if someone else gets the link, they won't get into your account or computer.",
-  only:[["Session key","Gives access to your claude.ai account."],["Permission answers","Let Claude Code do things on the computer."],["Start with Windows","Changes what Windows starts."],["Updates","Install software on the computer."]]}};
+  only:[["Session key","Gives access to your claude.ai account."],["Permission to answer Claude requests","Allow and Deny buttons on the phone are turned on in the dashboard."],["Start with Windows","Changes what Windows starts."],["Updates","Install software on the computer."]]}};
 const CSS=`.sg{padding:0}.sg>summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:12px 16px;font-weight:650;cursor:pointer;list-style:none}
 .sg>summary::-webkit-details-marker{display:none}.sg>summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 4px auto;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .sg[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}.sg-b{border:0;margin:0;min-width:0;padding:0 16px 12px}

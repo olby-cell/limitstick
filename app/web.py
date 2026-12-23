@@ -22,7 +22,7 @@ PAGE = Path(__file__).with_name("panel.html")
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'")
 PHONE_CSP = CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'").replace("img-src data:", "img-src 'self' data:")
-PHONE_FILES = {f"/m/{n}.js": PAGE.parent / "m" / f"{n}.js" for n in ("net", "ui", "charts", "projects", "pc", "stick", "settings")}
+PHONE_FILES = {f"/m/{n}.js": PAGE.parent / "m" / f"{n}.js" for n in ("net", "ui", "charts", "projects", "pc", "stick", "settings", "ask")}
 PHONE_FILES["/m/pip.js"] = PAGE.with_name("pip.js")
 PHONE_BODY = 8192                # самый длинный запрос с телефона
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
@@ -229,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             m.send_test(body["ev"])
             return self._send(200, {"ok": True})
         if path in ("/api/phone", "/api/phone/reset"):
-            changes = {k: body[k] for k in ("on", "control") if k in body}
+            changes = {k: body[k] for k in ("on", "control", "approve") if k in body}
             if path == "/api/phone" and not (changes and all(isinstance(v, bool) for v in changes.values())):
                 return self._send(400, {"error": "bad_value"})
             try:
@@ -239,7 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "other"})
             return self._send(200, self.phone.info())
         if path == "/api/settings":
-            for k in ("phone", "phone_control"):     # доступ с телефона включают только через /api/phone
+            for k in ("phone", "phone_control", "phone_approve"):     # доступ с телефона включают только через /api/phone
                 if k in body:
                     return self._send(400, {"error": "bad_value", "field": k})
             try:

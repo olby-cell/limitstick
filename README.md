@@ -52,7 +52,7 @@ New versions show up in the dashboard. Nothing is downloaded or installed until 
 
 The phone page has six tabs: Home with Pip, the limits and what Claude Code is doing, then Charts, Projects, Computer, Stick and Settings. From it you can refresh the limits, find the stick, send it a message, test its signals and change settings. The page is off by default.
 
-To only look, turn off **Allow buttons and settings from the phone** in the dashboard. Your session key, answers to permission requests, updates and quitting LimitStick are never available from the phone.
+To only look, turn off **Allow buttons and settings from the phone** in the dashboard. Your session key, updates and quitting LimitStick are never available from the phone. Permission requests can be answered from the phone only after you turn on **Answer Claude Code requests from the phone** in the dashboard. It is off by default.
 
 <p align="center"><img src="docs/phone.png" width="720" alt="The phone page: home, charts and computer tabs, sample data"></p>
 

@@ -25,7 +25,7 @@ The link works like a password: do not share it or the QR code. **New link** rep
 
 The stick reacts to buttons and new settings within about 15 seconds, if it is on and connected.
 
-**Never available from the phone:** the session key, answers to permission requests, pairing the stick, connecting to Claude Code, starting with Windows, updates and quitting LimitStick. Do these on the computer.
+**Never available from the phone:** the session key, pairing the stick, connecting to Claude Code, starting with Windows, updates and quitting LimitStick. Do these on the computer. Permission requests can be answered from the phone only after you turn on **Answer Claude Code requests from the phone** in the dashboard. It is off by default. The page must be open: it cannot notify you when it is closed.
 
 ## View only
 
@@ -99,7 +99,7 @@ If the dashboard says that the computer isn't connected to a home network, conne
 
 Стик реагирует на кнопки и новые настройки примерно в течение 15 секунд, если он включён и на связи.
 
-**С телефона всегда недоступны:** session key, ответы на запросы разрешения, связывание стика, подключение к Claude Code, запуск вместе с Windows, обновления и выключение LimitStick. Это делается на компьютере.
+**С телефона всегда недоступны:** session key, связывание стика, подключение к Claude Code, запуск вместе с Windows, обновления и выключение LimitStick. Это делается на компьютере. На запросы разрешения можно отвечать с телефона, если включить в панели «Отвечать с телефона на запросы Claude Code». По умолчанию это выключено. Страница должна быть открыта: закрытая она о запросе не сообщит.
 
 ## Только просмотр
 
