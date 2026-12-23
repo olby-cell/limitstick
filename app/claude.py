@@ -43,6 +43,7 @@ class ClaudeState:
         self.sessions = {}     # номер сессии -> {st, since, started, project, waits: {агент: (время, инструмент)}}
         self.wait_id = self.done_id = 0
         self.last_seen = 0
+        self.on_answer = lambda sid, agent=None: None   # вопрос снят
 
     def event(self, d, now=None):
         now = now or time.time()
@@ -52,6 +53,8 @@ class ClaudeState:
         agent, tool = str(d.get("agent_id") or ""), str(d.get("tool_name") or "")
         with self.lock:
             self.last_seen = now
+            if name in ("SessionEnd", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt"):
+                self.on_answer(sid)
             if name == "SessionEnd":
                 self.sessions.pop(sid, None)
                 return
@@ -74,6 +77,7 @@ class ClaudeState:
                 # другой инструмент из той же пачки не означает, что на вопрос уже ответили
                 if w and (now - w[0] > 3 if name == "PreToolUse" else w[1] in ("", tool)):
                     del s["waits"][agent]
+                    self.on_answer(sid, agent)
                 if not s["waits"] and s["st"] != "work":
                     s.update(st="work", since=now)
             elif name in ("Stop", "StopFailure"):
@@ -82,6 +86,13 @@ class ClaudeState:
                 s.update(st="done", since=now, took=round(now - s["started"]), waits={})
             elif name == "Interrupt":
                 s.update(st="idle", since=now, waits={})
+
+    def answered(self, sid, agent):
+        """На вопрос ответили: стиком или в окне Claude."""
+        with self.lock:
+            s = self.sessions.get(sid)
+            if s and s["waits"].pop(agent, None) and not s["waits"]:
+                s.update(st="work", since=time.time())
 
     def summary(self, now=None):
         now = now or time.time()
@@ -150,12 +161,13 @@ def _write(data):
     os.replace(tmp, SETTINGS)
 
 
-def connected():
+def connected(answers=False):
+    """answers — подключено так, что стик успеет ответить на запрос разрешения."""
     try:
         hooks = _read().get("hooks", {})
     except (OSError, ValueError):
         return False
-    return all(any(_is_ours(h) and h["url"] == URL for g in hooks.get(e, []) if isinstance(g, dict) for h in g.get("hooks", []))
+    return all(any(_is_ours(h) and h["url"] == URL and (not answers or e != "PermissionRequest" or h.get("timeout") == 600) for g in hooks.get(e, []) if isinstance(g, dict) for h in g.get("hooks", []))
                for e in EVENTS)
 
 
@@ -164,7 +176,7 @@ def connect():
     data = _without_ours(_read())
     hooks = data.setdefault("hooks", {})
     for event, matcher in EVENTS.items():
-        ours = {"hooks": [{"type": "http", "url": URL, "timeout": 3, "headers": {"X-LimitStick": "1"}}]}
+        ours = {"hooks": [{"type": "http", "url": URL, "timeout": 600 if event == "PermissionRequest" else 3, "headers": {"X-LimitStick": "1"}}]}
         hooks.setdefault(event, []).append({"matcher": matcher, **ours} if matcher else ours)
     _write(data)
 

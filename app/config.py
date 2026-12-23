@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.1"
+VERSION = "3.2"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -31,10 +31,10 @@ SCHEMA = {
     "warn1":         (20,     (5, 90)),
     "warn2":         (10,     (1, 50)),
     "warn_forecast": (True,   bool),
-    "bright":        (90,     (10, 255)),
+    "bright":        (128,    (10, 255)),
     "dim_after":     (45,     (0, 3600)),     # сек, 0 — не притухать
     "sound":         (True,   bool),
-    "volume":        (80,     (0, 255)),
+    "volume":        (255,    (0, 255)),
     "quiet_from":    (23,     (0, 23)),
     "quiet_to":      (8,      (0, 23)),
     "offline":       ("off",  ("off", "clock")),
@@ -42,6 +42,8 @@ SCHEMA = {
     "screens":       (1023,   (1, 1023)),     # какие экраны листаются, по биту на экран
     "pc_items":      (31,     (1, 31)),       # видеокарта, её температура и память, процессор, ОЗУ
     "done_min":      (15,     (0, 3600)),     # о коротких ответах не сигналим, сек
+    "approve":       (True,   bool),          # разрешать и запрещать кнопками связанного стика
+    "pc_awake":      (True,   bool),          # нагрузка и часы не притухают
     "stop_when_here": (True,  bool),          # не повторять, если человек уже за компьютером
 }
 # сигналы: свой набор настроек для каждого события
@@ -49,13 +51,13 @@ SOUNDS = ("off", "double", "triple", "squeak", "melody", "bells", "rise", "drop"
 for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("limit", "bells", 0)):
     SCHEMA.update({
         _ev + "_sound":  (_sound,  SOUNDS),
-        _ev + "_vol":    (60,      (5, 100)),     # % от общей громкости
+        _ev + "_vol":    (100,     (5, 100)),     # % от общей громкости
         _ev + "_screen": (True,    bool),
         _ev + "_repeat": (_repeat, (0, 600)),     # сек, 0 — один раз
         _ev + "_night":  (False,   bool),         # звучать и в тихие часы
     })
 # это можно менять кнопками стика; ключ и источник данных по сети не меняются
-STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "stop_when_here", "lang"} | {
+STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "stop_when_here", "lang"} | {
     k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit")}
 
 

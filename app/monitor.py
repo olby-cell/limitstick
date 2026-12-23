@@ -5,6 +5,7 @@ import threading
 import time
 
 import config
+from approvals import Approvals
 from claude import ClaudeState
 from config import DATA, DEMO, SOUNDS, log
 from history import KEEP, WINDOW, History, forecast, insights, spark
@@ -59,6 +60,7 @@ class Monitor:
         self.notify = notify
         self.claude = ClaudeState(settings)
         self.pc = PcLoad()
+        self.approvals = Approvals(settings, self.claude, lambda: time.time() - self.stick["seen"] < 20)
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.cur = None              # последние удачные данные
@@ -213,8 +215,10 @@ class Monitor:
                "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
                        "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
                        "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "ru": s["lang"] == "ru",
-                       "scr": s["screens"], "pcm": s["pc_items"], "here": s["stop_when_here"],
+                       "scr": s["screens"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"],
                        "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit")}}
+        if ask := self.approvals.current():
+            out["ask"] = ask
         if want_pc:
             p = self.pc.get()
             out["pc"] = [p["gpu"], p["gpu_temp"], p["vram_used"], p["vram_total"], p["cpu"], p["ram"], p["ram_used"], p["ram_total"]]

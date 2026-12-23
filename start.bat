@@ -7,8 +7,8 @@ where py >nul 2>nul && set PY=py
   pause
   exit /b
 )
-%PY% -c "import curl_cffi,pystray,PIL" 2>nul || (
+%PY% -c "import curl_cffi,pystray,PIL,serial" 2>nul || (
   echo First start: installing components, about a minute...
-  %PY% -m pip install --quiet curl_cffi pystray pillow || (pause & exit /b)
+  %PY% -m pip install --quiet curl_cffi pystray pillow pyserial || (pause & exit /b)
 )
 start "" %PY%w app\main.py

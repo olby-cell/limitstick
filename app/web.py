@@ -57,6 +57,9 @@ class Handler(BaseHTTPRequestHandler):
             self._stick_seen(q)
             self._stick_settings(q.get("set", ""))
             return self._send(200, self.monitor.usage(q.get("pc") == "1"))
+        if url.path == "/answer":
+            ok = is_lan(self.client_address[0]) and self.monitor.approvals.answer(q.get("id", ""), q.get("d", ""), q.get("mac", ""))
+            return self._send(200 if ok else 403, {"ok": ok})
         if not self._local():
             return self._send(403, {"error": "local"})
         if url.path == "/":
@@ -64,7 +67,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/state":
             return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values})
         if url.path == "/api/live":
-            return self._send(200, {**self.monitor.live(), "hooks": claude.connected()})
+            return self._send(200, {**self.monitor.live(), "hooks": claude.connected(),
+                                    "paired": bool(self.monitor.approvals.key) and claude.connected(True)})
         if url.path == "/api/history":
             return self._send(200, self.monitor.history.series(RANGES.get(q.get("range"), 86400)))
         if url.path == "/api/insights":
@@ -116,7 +120,22 @@ class Handler(BaseHTTPRequestHandler):
         m, path = self.monitor, urlsplit(self.path).path
         if path == "/hook":
             m.claude.event(body)
-            return self._send(200, b"")
+            answer = m.approvals.handle(body, self.connection)
+            try:
+                return self._send(200, answer or b"")
+            except OSError:      # Claude Code уже закрыл запрос
+                return None
+        if path == "/api/stick/pair" and not config.DEMO:
+            error = m.approvals.pair()
+            if not error:
+                try:
+                    claude.connect()
+                except (OSError, ValueError):
+                    error = "claude_settings"
+            return self._send(400 if error else 200, {"error": error} if error else {"ok": True})
+        if path == "/api/stick/unpair":
+            m.approvals.unpair()
+            return self._send(200, {"ok": True})
         if path in ("/api/hooks/connect", "/api/hooks/disconnect") and not config.DEMO:
             try:
                 (claude.connect if path.endswith("/connect") else claude.disconnect)()

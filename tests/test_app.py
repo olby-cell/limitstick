@@ -15,6 +15,7 @@ os.environ.update(LIMITSTICK_DATA=TMP.name, LIMITSTICK_PORT="8791", LIMITSTICK_D
 os.environ.pop("LIMITSTICK_DEMO", None)
 sys.path.insert(0, str(Path(__file__).parents[1] / "app"))
 
+import approvals  # noqa: E402
 import claude  # noqa: E402
 import config  # noqa: E402
 import history  # noqa: E402
@@ -123,7 +124,7 @@ class TestConfig(unittest.TestCase):
                 s.update(bad)
         s.update({"bright": 120})
         self.assertEqual(config.Settings()["bright"], 120)
-        s.update({"bright": 90})
+        s.update({"bright": 128})
 
 
 class TestAlerts(unittest.TestCase):
@@ -319,10 +320,94 @@ class TestWeb(unittest.TestCase):
         d = json.loads(self.call("/usage?pc=1&set=bright:120,wait_sound:3,done_screen:0,source:key,volume:9999")[1])
         self.assertEqual((d["claude"]["st"], len(d["pc"])), ("wait", 8))
         self.assertEqual((self.s["bright"], self.s["wait_sound"], self.s["done_screen"]), (120, "squeak", False))
-        self.assertEqual((self.s["source"], self.s["volume"]), ("auto", 80))
+        self.assertEqual((self.s["source"], self.s["volume"]), ("auto", 255))
         self.assertNotIn("секрет", repr(self.m.claude.sessions))
         self.call("/api/stick/test", {"ev": "done"}, **{"X-LimitStick": "1"})
         self.assertEqual(self.m.usage()["test"], "done")
+
+    def ask(self, sid, tool="Bash", inp=None, **k):
+        """Отправляет запрос разрешения и возвращает поток с ответом и то, что увидел стик."""
+        out = {}
+        e = {"hook_event_name": "PermissionRequest", "session_id": sid, "tool_name": tool,
+             "tool_input": inp or {"command": "npm test", "description": "Тесты"}, "transcript_path": self.hosted, **k}
+        t = threading.Thread(target=lambda: out.update(r=self.call("/hook", e, **{"X-LimitStick": "1"})))
+        t.start()
+        for _ in range(50):
+            net = self.m.approvals.current()
+            if net:
+                break
+            time.sleep(0.02)
+        return t, out, net
+
+    def test_answers_from_stick(self):
+        a = self.m.approvals
+        a.key, a.stick_online = b"k" * 32, lambda: True
+        tr = Path(TMP.name) / "t.jsonl"
+        tr.write_text('{"entrypoint":"claude-desktop"}\n', "utf-8")
+        self.hosted = str(tr)
+        sign = lambda i, d, key=a.key: approvals.mac(key, b"ans", i, d.encode()).hex()
+        try:
+            for d in ("allow", "deny"):
+                t, out, net = self.ask("ap-" + d)
+                self.assertNotIn("npm", json.dumps(self.m.usage()))          # по сети только шифр
+                box = bytes.fromhex(net["box"])
+                self.assertEqual(approvals.mac(a.key, b"ask", net["id"], box).hex(), net["mac"])
+                q = json.loads(approvals.crypt(a.key, net["id"], box))
+                self.assertEqual((q["t"], q["x"], q["ok"]), ("Запустить команду", "Тесты\n\nnpm test", True))
+                i = net["id"]
+                other = "deny" if d == "allow" else "allow"
+                for bad in (sign(i, d, b"x" * 32), sign(i, other), sign("0" * 32, d), ""):
+                    self.assertEqual(self.call(f"/answer?id={i}&d={d}&mac={bad}")[0], 403)
+                self.assertTrue(t.is_alive())
+                self.assertEqual(self.call(f"/answer?id={i}&d={d}&mac={sign(i, d)}")[0], 200)
+                t.join(5)
+                self.assertEqual(json.loads(out["r"][1])["hookSpecificOutput"]["decision"]["behavior"], d)
+                self.assertEqual(self.call(f"/answer?id={i}&d={d}&mac={sign(i, d)}")[0], 403)   # второй раз нельзя
+                self.assertEqual(self.m.claude.sessions["ap-" + d]["st"], "work")
+            # ответили на компьютере: Claude прислал следующее событие
+            t, out, net = self.ask("ap-pc")
+            self.call("/hook", {"hook_event_name": "PostToolUse", "session_id": "ap-pc", "tool_name": "Bash"}, **{"X-LimitStick": "1"})
+            t.join(5)
+            self.assertEqual((out["r"], a.current()), ((200, b""), None))
+            # длинный текст разрешить нельзя, запретить можно
+            t, out, net = self.ask("ap-long", inp={"command": "x" * 900})
+            i = net["id"]
+            self.assertEqual(self.call(f"/answer?id={i}&d=allow&mac={sign(i, 'allow')}")[0], 403)
+            self.assertEqual(self.call(f"/answer?id={i}&d=deny&mac={sign(i, 'deny')}")[0], 200)
+            t.join(5)
+            # вопрос с вариантами стик только показывает
+            e = {"hook_event_name": "PreToolUse", "session_id": "ap-q", "tool_name": "AskUserQuestion",
+                 "tool_input": {"questions": [{"question": "Цвет?", "options": [{"label": "Синий"}]}]}}
+            self.assertEqual(self.call("/hook", e, **{"X-LimitStick": "1"}), (200, b""))
+            i = a.current()["id"]
+            self.assertEqual(self.call(f"/answer?id={i}&d=allow&mac={sign(i, 'allow')}")[0], 403)
+            self.call("/hook", {**e, "hook_event_name": "PostToolUse"}, **{"X-LimitStick": "1"})
+            self.assertIsNone(a.current())
+            # выключено или стик не связан: Claude не ждёт
+            self.s.update({"approve": False})
+            self.assertEqual(self.ask("ap-off")[1:], ({"r": (200, b"")}, None))
+        finally:
+            self.s.update({"approve": True})
+            a.key = None
+            for x in list(self.m.claude.sessions):
+                self.call("/hook", {"hook_event_name": "SessionEnd", "session_id": x}, **{"X-LimitStick": "1"})
+
+    def test_terminal_is_not_held_when_person_is_back(self):
+        a = self.m.approvals
+        a.key, a.stick_online, self.hosted, old = b"k" * 32, lambda: True, "", self.m.claude.idle
+        try:
+            self.m.claude.idle = lambda: 0
+            t, out, _ = self.ask("term")
+            t.join(5)
+            self.assertEqual(out["r"], (200, b""))
+        finally:
+            a.key, self.m.claude.idle = None, old
+
+    def test_describe(self):
+        d = approvals.describe
+        self.assertEqual(d("Read", {"file_path": "C:\\w\\a.py"}, "C:\\w"), ("Прочитать файл", "a.py", True))
+        self.assertEqual(d("Bash", {"command": "echo \u202e\U0001F600"})[1], "echo ??")
+        self.assertIn("github: create", d("mcp__github__create", {"a": 1})[1])
 
     def test_pages(self):
         for p in ("/", "/api/state", "/api/history?range=7d", "/api/insights", "/api/projects", "/api/live"):
