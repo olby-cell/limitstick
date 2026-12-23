@@ -5,8 +5,10 @@ import threading
 import time
 
 import config
-from config import DATA, DEMO, log
+from claude import ClaudeState
+from config import DATA, DEMO, SOUNDS, log
 from history import KEEP, WINDOW, History, forecast, insights, spark
+from pc import PcLoad
 from source import (CLAUDE_CODE_FILE, ClaudeCodeSource, DemoSource, FetchError, KeySource, demo_used, demo_week)
 
 POLL = 60          # не чаще раза в минуту
@@ -55,6 +57,8 @@ class Monitor:
         self.settings = settings
         self.history = History(DATA / "history.db")
         self.notify = notify
+        self.claude = ClaudeState(settings)
+        self.pc = PcLoad()
         self.lock = threading.Lock()
         self.wake = threading.Event()
         self.cur = None              # последние удачные данные
@@ -66,6 +70,7 @@ class Monitor:
         self.stick = {"seen": 0}
         self.ping = 0
         self.msg = {"id": 0, "text": ""}
+        self.test = {"id": 0, "ev": ""}
         self.listeners = []
         self.active = None
         if DEMO:
@@ -190,15 +195,29 @@ class Monitor:
                         fc.update(rate=None, eta=0, proj=None, safe_rate=None)
         return cur, fc, err, active, now
 
-    def usage(self):
+    def signal(self, ev):
+        s = self.settings
+        return [SOUNDS.index(s[ev + "_sound"]), s[ev + "_vol"], int(s[ev + "_screen"]), s[ev + "_repeat"], int(s[ev + "_night"])]
+
+    def live(self):
+        """То, что меняется каждую секунду: нагрузка и занятие Claude."""
+        return {"pc": self.pc.get(), "claude": self.claude.summary()}
+
+    def usage(self, want_pc=False):
         """Короткий ответ для стика."""
         cur, fc, err, _, now = self.snapshot()
         s = self.settings
         out = {"now": now, "tz": time.localtime(now).tm_gmtoff, "demo": DEMO, "ping": self.ping,
                "msg_id": self.msg["id"], "msg": self.msg["text"],
+               "test_id": self.test["id"], "test": self.test["ev"], "claude": self.claude.summary(),
                "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
                        "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
-                       "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"]}}
+                       "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "ru": s["lang"] == "ru",
+                       "scr": s["screens"], "pcm": s["pc_items"], "here": s["stop_when_here"],
+                       "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit")}}
+        if want_pc:
+            p = self.pc.get()
+            out["pc"] = [p["gpu"], p["gpu_temp"], p["vram_used"], p["vram_total"], p["cpu"], p["ram"], p["ram_used"], p["ram_total"]]
         if err:
             return {**out, "ok": False, "error_code": err[0]}
         return {**out, "ok": True, "session_used": round(cur["session_used"]), "session_reset": cur["session_reset"],

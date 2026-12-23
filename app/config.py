@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.0"
+VERSION = "3.1"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -39,7 +39,24 @@ SCHEMA = {
     "quiet_to":      (8,      (0, 23)),
     "offline":       ("off",  ("off", "clock")),
     "motion_wake":   (True,   bool),
+    "screens":       (1023,   (1, 1023)),     # какие экраны листаются, по биту на экран
+    "pc_items":      (31,     (1, 31)),       # видеокарта, её температура и память, процессор, ОЗУ
+    "done_min":      (15,     (0, 3600)),     # о коротких ответах не сигналим, сек
+    "stop_when_here": (True,  bool),          # не повторять, если человек уже за компьютером
 }
+# сигналы: свой набор настроек для каждого события
+SOUNDS = ("off", "double", "triple", "squeak", "melody", "bells", "rise", "drop")
+for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("limit", "bells", 0)):
+    SCHEMA.update({
+        _ev + "_sound":  (_sound,  SOUNDS),
+        _ev + "_vol":    (60,      (5, 100)),     # % от общей громкости
+        _ev + "_screen": (True,    bool),
+        _ev + "_repeat": (_repeat, (0, 600)),     # сек, 0 — один раз
+        _ev + "_night":  (False,   bool),         # звучать и в тихие часы
+    })
+# это можно менять кнопками стика; ключ и источник данных по сети не меняются
+STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "stop_when_here", "lang"} | {
+    k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit")}
 
 
 def _valid(rule, value):

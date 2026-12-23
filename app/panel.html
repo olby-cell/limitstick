@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LimitStick</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Ccircle%20cx%3D%228.5%22%20cy%3D%228%22%20r%3D%224.5%22%20fill%3D%22%23C97A38%22/%3E%3Ccircle%20cx%3D%2223.5%22%20cy%3D%228%22%20r%3D%224.5%22%20fill%3D%22%23C97A38%22/%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2217%22%20rx%3D%2212.5%22%20ry%3D%2211.5%22%20fill%3D%22%23EBA45A%22/%3E%3Cellipse%20cx%3D%227.5%22%20cy%3D%2221%22%20rx%3D%226.5%22%20ry%3D%225.5%22%20fill%3D%22%23FCE6C6%22/%3E%3Cellipse%20cx%3D%2224.5%22%20cy%3D%2221%22%20rx%3D%226.5%22%20ry%3D%225.5%22%20fill%3D%22%23FCE6C6%22/%3E%3Ccircle%20cx%3D%2211%22%20cy%3D%2215%22%20r%3D%221.9%22%20fill%3D%22%2323150D%22/%3E%3Ccircle%20cx%3D%2221%22%20cy%3D%2215%22%20r%3D%221.9%22%20fill%3D%22%2323150D%22/%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2219%22%20rx%3D%221.9%22%20ry%3D%221.3%22%20fill%3D%22%23C9566B%22/%3E%3C/svg%3E">
 <style>
 :root{
   color-scheme:light dark;
   --bg:#f4f1ec;--card:#fffdfa;--line:#e2dcd2;--track:#e9e3d9;--ink:#211f1c;--dim:#6b655c;
-  --accent:#b9532f;--accent-soft:#b9532f22;--good:#14804f;--warn:#a65f00;--bad:#c4333b;--on-accent:#fff;
+  --accent:#a85b12;--accent-soft:#a85b1222;--good:#14804f;--warn:#a65f00;--bad:#c4333b;--on-accent:#fff;
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#0e1015;--card:#161920;--line:#262b36;--track:#252a35;--ink:#f2efea;--dim:#9aa0ad;
-  --accent:#e08562;--accent-soft:#e0856226;--good:#3ddc97;--warn:#ffb547;--bad:#ff7378;--on-accent:#1a0f0a;
+  --bg:#120d09;--card:#1c1510;--line:#33281f;--track:#33281f;--ink:#f8efe3;--dim:#b39f8c;
+  --accent:#eba45a;--accent-soft:#eba45a26;--good:#3ddc97;--warn:#ffb547;--bad:#ff7378;--on-accent:#1a0f0a;
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -81,11 +82,17 @@ code{font-family:"Cascadia Code",Consolas,monospace;font-size:.9em;background:va
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-weight:400}
 .scroll{max-height:260px;overflow:auto}
+h3{font-size:13px;font-weight:620;color:var(--dim);margin:22px 0 4px}h3:first-child{margin-top:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:16px 20px}
+.tiles b{display:block;font-size:26px;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums}
+.tiles .bar{height:6px;margin:6px 0 4px}
+.sets{columns:2;column-gap:36px}.sets>div{break-inside:avoid;padding-bottom:18px}@media(max-width:860px){.sets{columns:1}}
+.pick{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 0}.pick label{display:flex;gap:7px;align-items:center}
 </style>
 </head>
 <body>
 <header>
-  <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10" fill="none" stroke="var(--track)" stroke-width="4"/><path d="M13 3a10 10 0 1 1-9.5 6.9" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/></svg>
+  <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="8.5" cy="8" r="4.5" fill="#C97A38"/><circle cx="23.5" cy="8" r="4.5" fill="#C97A38"/><ellipse cx="16" cy="17" rx="12.5" ry="11.5" fill="#EBA45A"/><ellipse cx="7.5" cy="21" rx="6.5" ry="5.5" fill="#FCE6C6"/><ellipse cx="24.5" cy="21" rx="6.5" ry="5.5" fill="#FCE6C6"/><circle cx="11" cy="15" r="1.9" fill="#23150D"/><circle cx="21" cy="15" r="1.9" fill="#23150D"/><ellipse cx="16" cy="19" rx="1.9" ry="1.3" fill="#C9566B"/></svg>
   <h1>LimitStick</h1><span class="tag demo" id="demo" hidden>DEMO</span>
   <span class="grow"></span>
   <span class="dim small" id="fresh"></span>
@@ -118,6 +125,19 @@ td,th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-w
     </div>
   </section>
 
+  <section class="card c5">
+    <div class="head"><h2 data-t="claude"></h2></div>
+    <div class="state" id="clState"></div>
+    <div class="dim" id="clText"></div>
+    <div class="row" style="margin-top:16px"><button id="hooks"></button></div>
+    <p class="dim small" id="hooksNote" style="margin-bottom:0" role="status"></p>
+  </section>
+
+  <section class="card c7">
+    <div class="head"><h2 data-t="pc"></h2></div>
+    <div class="tiles" id="pc"></div>
+  </section>
+
   <section class="card c8">
     <div class="head"><h2 data-t="chart"></h2><span class="grow"></span>
       <div class="seg" id="metric"><button data-v="1" data-t="m5h"></button><button data-v="2" data-t="mweek"></button></div>
@@ -147,17 +167,16 @@ td,th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-w
     <p class="dim small" style="margin-bottom:0" data-t="projNote"></p>
   </section>
 
-  <section class="card c5" style="align-self:start">
+  <section class="card c12">
     <div class="head"><h2 data-t="stick"></h2><span class="grow"></span><span class="small" id="stickState"></span></div>
     <div class="facts" id="stickFacts" style="margin:0 0 16px"></div>
-    <div class="row" style="margin-bottom:10px"><button id="ping" data-t="ping"></button></div>
-    <form class="row" id="msgForm"><input type="text" id="msg" maxlength="80" style="flex:1 1 160px"><button data-t="send"></button></form>
+    <form class="row" id="msgForm"><button type="button" id="ping" data-t="ping"></button><input type="text" id="msg" maxlength="80" style="flex:0 1 340px"><button data-t="send"></button></form>
     <div class="note small dim" id="stickNote" role="status"></div>
   </section>
 
-  <section class="card c7">
+  <section class="card c12">
     <div class="head"><h2 data-t="settings"></h2><span class="grow"></span><span class="small dim" id="saved" role="status"></span></div>
-    <div id="settings"></div>
+    <div id="settings" class="sets"></div>
   </section>
 </main>
 <script>
@@ -168,7 +187,12 @@ keySave:"Проверить и сохранить",cancel:"Отмена",checkin
 kerr:{key_format:"Это не похоже на sessionKey: он начинается с sk-ant-sid.",cookie:"claude.ai не принял ключ. Скопируйте его заново.",net:"Нет связи с claude.ai. Проверьте интернет.",cloudflare:"claude.ai временно блокирует запрос. Попробуйте через несколько минут.",busy:"Слишком много запросов. Попробуйте через пару минут.",other:"Не получилось проверить ключ. Попробуйте ещё раз."},
 left5h:"осталось на 5 часов",chart:"Сколько оставалось",m5h:"5 часов",mweek:"Неделя",r5h:"5 ч",r24h:"24 ч",r7d:"7 дн.",r30d:"30 дн.",table:"Таблица",
 week:"Недельный лимит",heat:"Когда вы тратите больше всего",projects:"На что уходят токены",today:"Сегодня",days7:"7 дней",byProject:"Проекты",byModel:"Модели",
-projNote:"Считается по журналам Claude Code на этом компьютере. Чат на сайте сюда не входит.",stick:"Стик",ping:"Найти стик",send:"Показать на стике",msgPh:"Сообщение на экран",settings:"Настройки",
+projNote:"Считается по журналам Claude Code на этом компьютере. Чат на сайте сюда не входит.",stick:"Стик",ping:"Найти стик",send:"Показать на стике",msgPh:"Сообщение на экран",settings:"Настройки",claude:"Claude сейчас",pc:"Компьютер",
+cl:{idle:"Ничего не делает",work:"Работает",wait:"Ждёт вашего ответа",done:"Готово"},clFor:(d,p)=>(p?p+", ":"")+d,clOff:"Подключите сигналы, и стик позовёт вас, когда Claude нужен ответ или работа закончена.",hooksOn:"Подключить к Claude Code",hooksOff:"Отключить сигналы",hooksInfo:"Добавляет уведомления в настройки Claude Code на этом компьютере. Копия прежних настроек сохранится рядом. Тексты запросов не записываются.",hooksOk:"Подключено. Новые сессии подхватят сразу, открытые иногда нужно перезапустить.",hooksBad:"Не получилось изменить настройки Claude Code: файл settings.json повреждён или занят.",
+pcn:{gpu:"Видеокарта",gpu_temp:"Температура",vram:"Видеопамять",cpu:"Процессор",ram:"Память"},gb:"ГБ",
+gr:{wait:"Сигнал: нужен ответ",done:"Сигнал: Claude закончил",limit:"Сигнал: лимит",screen:"Экран стика",screens:"Экраны",pc:"Нагрузка компьютера",other:"Общие"},
+snd:{off:"Без звука",double:"Двойной писк",triple:"Тройной писк",squeak:"Писк Пипа",melody:"Мелодия: 2 длинных, 2 коротких",bells:"Колокольчики",rise:"Подъём",drop:"Капля"},try:"Проиграть",played:"Стик проиграет сигнал через пару секунд.",
+ev:{sound:"Звук",vol:"Громкость",repeat:"Повторять каждые, сек (0 — нет)",screen:"Включать экран",night:"Звучать и в тихие часы"},
 vIdle:"Лимит полный",vIdleS:"Новое 5-часовое окно начнётся с первого сообщения.",vOk:"Хватит до сброса",vOut:t=>`Закончится около ${t}`,vEmpty:t=>`Лимит кончился до ${t}`,vWait:"Собираю статистику",
 sOk:"Всё спокойно",sWarn:"Темп слишком высокий",sLow:"Мало лимита",sEmpty:"Лимит исчерпан",sIdle:"Можно начинать",
 aOk:(p)=>`При таком темпе к сбросу останется около ${p}%.`,aOut:(d,r)=>`Это за ${d} до сброса. Чтобы хватило, тратьте не больше ${r}% в час.`,aWait:"Прогноз появится минут через десять работы.",aEmpty:d=>`Обновится через ${d}.`,
@@ -179,7 +203,7 @@ hNote:(d,h,n)=>`Самое активное время: ${d}, ${h}:00–${h+1}:0
 online:"На связи",offline:"Не подключён",sBat:"Заряд",sWifi:"Wi-Fi",sScr:"Экран",sFw:"Прошивка",charging:"заряжается",wifi:["слабый","средний","хороший"],stickHelp:"Включите стик кнопкой питания. Он сам найдёт этот компьютер, если оба в одной сети.",pinged:"Стик подаст сигнал в течение 15 секунд.",sent:"Сообщение появится в течение 15 секунд.",
 fresh:s=>s<90?"Обновлено только что":`Обновлено ${dur(s)} назад`,saved:"Сохранено",failed:"Не сохранилось",lost:"Нет связи с приложением. Запустите start.bat.",
 err:{init:"Загружаю лимиты…",net:"Нет связи с claude.ai, показаны последние данные.",cookie:"Session key устарел, нужен новый.",cloudflare:"claude.ai временно блокирует запросы.",http:"claude.ai ответил ошибкой.",busy:"claude.ai просит подождать.",other:"Не удалось получить лимиты.",no_source:""},
-set:{notify:"Уведомления Windows",warn1:"Предупредить, когда осталось, %",warn2:"Ещё раз, когда осталось, %",warn_forecast:"Предупредить, если лимита не хватит до сброса",bright:"Яркость стика",dim_after:"Притушить экран через, сек (0 — никогда)",motion_wake:"Включать экран, когда стик берут в руки",sound:"Звук стика",volume:"Громкость",quiet:"Не шуметь с и до, ч",offline:"Если компьютер выключен",source:"Откуда брать лимиты",key:"Session key"},
+set:{notify:"Уведомления Windows",warn1:"Предупредить, когда осталось, %",warn2:"Ещё раз, когда осталось, %",warn_forecast:"Предупредить, если лимита не хватит до сброса",bright:"Яркость стика",dim_after:"Притушить экран через, сек (0 — никогда)",motion_wake:"Включать экран, когда стик берут в руки",sound:"Звук стика",volume:"Общая громкость",done_min:"Не сигналить об ответах короче, сек",stop_when_here:"Не повторять, если я уже за компьютером",quiet:"Не шуметь с и до, ч",offline:"Если компьютер выключен",source:"Откуда брать лимиты",key:"Session key"},
 off:{off:"Выключить стик",clock:"Показывать часы"},src:{auto:"Автоматически",key:"claude.ai (ключ)",claude_code:"Claude Code (без ключа)"},keyChange:"Заменить",keyAdd:"Добавить",keyDel:"Удалить",keyDelQ:"Удалить сохранённый ключ с этого компьютера?",time:"Время",value:"Осталось",d:"д",h:"ч",m:"мин"},
 en:{refresh:"Refresh",setupTitle:"Connect Claude",setupLead:"Tell the app where to read your limits. You only do this once.",
 steps:["Open claude.ai in your browser and sign in.","Press F12, open Application → Cookies → https://claude.ai.","Copy the sessionKey value and paste it here."],
@@ -188,7 +212,12 @@ keySave:"Check and save",cancel:"Cancel",checking:"Checking the key…",keyOk:"T
 kerr:{key_format:"This doesn't look like a sessionKey: it starts with sk-ant-sid.",cookie:"claude.ai rejected the key. Copy it again.",net:"Can't reach claude.ai. Check your internet.",cloudflare:"claude.ai is blocking requests for now. Try again in a few minutes.",busy:"Too many requests. Try again in a couple of minutes.",other:"Couldn't check the key. Try again."},
 left5h:"left in 5 hours",chart:"How much was left",m5h:"5 hours",mweek:"Week",r5h:"5h",r24h:"24h",r7d:"7d",r30d:"30d",table:"Table",
 week:"Weekly limit",heat:"When you use it most",projects:"Where tokens go",today:"Today",days7:"7 days",byProject:"Projects",byModel:"Models",
-projNote:"Counted from Claude Code logs on this computer. Chats on the website are not included.",stick:"Stick",ping:"Find my stick",send:"Show on stick",msgPh:"Message for the screen",settings:"Settings",
+projNote:"Counted from Claude Code logs on this computer. Chats on the website are not included.",stick:"Stick",ping:"Find my stick",send:"Show on stick",msgPh:"Message for the screen",settings:"Settings",claude:"Claude right now",pc:"Computer",
+cl:{idle:"Idle",work:"Working",wait:"Waiting for your answer",done:"Done"},clFor:(d,p)=>(p?p+", ":"")+d,clOff:"Connect signals and the stick will call you when Claude needs an answer or has finished.",hooksOn:"Connect to Claude Code",hooksOff:"Disconnect signals",hooksInfo:"Adds notifications to the Claude Code settings on this computer. A copy of the previous settings is kept next to them. Prompt text is not recorded.",hooksOk:"Connected. New sessions pick this up at once, open ones may need a restart.",hooksBad:"Couldn't change the Claude Code settings: settings.json is damaged or in use.",
+pcn:{gpu:"GPU",gpu_temp:"Temperature",vram:"GPU memory",cpu:"CPU",ram:"Memory"},gb:"GB",
+gr:{wait:"Signal: answer needed",done:"Signal: Claude finished",limit:"Signal: limit",screen:"Stick screen",screens:"Screens",pc:"Computer load",other:"General"},
+snd:{off:"Silent",double:"Double beep",triple:"Triple beep",squeak:"Pip squeak",melody:"Melody: 2 long, 2 short",bells:"Bells",rise:"Rise",drop:"Drop"},try:"Play",played:"The stick will play it in a couple of seconds.",
+ev:{sound:"Sound",vol:"Volume",repeat:"Repeat every, sec (0 = no)",screen:"Wake the screen",night:"Sound in quiet hours too"},
 vIdle:"Limit is full",vIdleS:"A new 5-hour window starts with your first message.",vOk:"Enough until reset",vOut:t=>`Runs out around ${t}`,vEmpty:t=>`Nothing left until ${t}`,vWait:"Learning your pace",
 sOk:"All good",sWarn:"Pace is too high",sLow:"Running low",sEmpty:"Limit reached",sIdle:"Ready to go",
 aOk:p=>`At this pace about ${p}% will be left at reset.`,aOut:(d,r)=>`That is ${d} before reset. To make it, stay under ${r}% per hour.`,aWait:"The forecast appears after about ten minutes of work.",aEmpty:d=>`Resets in ${d}.`,
@@ -199,7 +228,7 @@ hNote:(d,h,n)=>`Busiest time: ${d}, ${h}:00–${h+1}:00. Limit reached in 30 day
 online:"Connected",offline:"Not connected",sBat:"Battery",sWifi:"Wi-Fi",sScr:"Screen",sFw:"Firmware",charging:"charging",wifi:["weak","fair","good"],stickHelp:"Turn the stick on with its power button. It finds this computer by itself on the same network.",pinged:"The stick will beep within 15 seconds.",sent:"The message will appear within 15 seconds.",
 fresh:s=>s<90?"Updated just now":`Updated ${dur(s)} ago`,saved:"Saved",failed:"Not saved",lost:"The app isn't running. Start start.bat.",
 err:{init:"Loading limits…",net:"Can't reach claude.ai, showing the last data.",cookie:"The session key expired, a new one is needed.",cloudflare:"claude.ai is blocking requests for now.",http:"claude.ai returned an error.",busy:"claude.ai asks to wait.",other:"Couldn't get the limits.",no_source:""},
-set:{notify:"Windows notifications",warn1:"Warn when left, %",warn2:"Warn again when left, %",warn_forecast:"Warn if the limit won't last until reset",bright:"Stick brightness",dim_after:"Dim the screen after, sec (0 = never)",motion_wake:"Wake the screen when picked up",sound:"Stick sound",volume:"Volume",quiet:"Stay quiet from and to, h",offline:"When the computer is off",source:"Where to read limits",key:"Session key"},
+set:{notify:"Windows notifications",warn1:"Warn when left, %",warn2:"Warn again when left, %",warn_forecast:"Warn if the limit won't last until reset",bright:"Stick brightness",dim_after:"Dim the screen after, sec (0 = never)",motion_wake:"Wake the screen when picked up",sound:"Stick sound",volume:"Master volume",done_min:"Skip answers shorter than, sec",stop_when_here:"Don't repeat when I'm at the computer",quiet:"Stay quiet from and to, h",offline:"When the computer is off",source:"Where to read limits",key:"Session key"},
 off:{off:"Turn the stick off",clock:"Show a clock"},src:{auto:"Automatic",key:"claude.ai (key)",claude_code:"Claude Code (no key)"},keyChange:"Replace",keyAdd:"Add",keyDel:"Delete",keyDelQ:"Delete the saved key from this computer?",time:"Time",value:"Left",d:"d",h:"h",m:"min"}};
 const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg";
 let L=T.ru,S=null,ui={metric:"1",range:"24h",pspan:"week",pkind:"projects"},hist=[],proj=null,ins=null,table=false,keyOpen=false,offset=0,drawn="";
@@ -309,12 +338,20 @@ function drawSettings(){
   const q2=nm("quiet_to",0,23);q2.setAttribute("aria-label",L.set.quiet);
   const kb=[el("button",{textContent:S.has_key?L.keyChange:L.keyAdd,onclick:()=>{keyOpen=true;setup();$("key").focus()}})];
   if(S.has_key)kb.push(el("button",{textContent:L.keyDel,onclick:async()=>{if(confirm(L.keyDelQ)){await api("/api/key/delete",{});load()}}}));
-  $("settings").replaceChildren(chk("notify"),row("warn1",nm("warn1",5,90)),row("warn2",nm("warn2",1,50)),chk("warn_forecast"),rg("bright",10,255),row("dim_after",nm("dim_after",0,3600)),chk("motion_wake"),chk("sound"),rg("volume",0,255),row("quiet",nm("quiet_from",0,23),q2),sel("offline",L.off),sel("source",L.src),...(S.demo?[]:[row("key",...kb)]));
+  const grp=(name,...rows)=>el("div",{},el("h3",{textContent:L.gr[name]}),...rows);
+  const bits=(k,names)=>el("div",{className:"pick"},...names.map((n,b)=>el("label",{},el("input",{type:"checkbox",checked:s[k]>>b&1,onchange:e=>{const v=e.target.checked?s[k]|1<<b:s[k]&~(1<<b);if(v)save({[k]:v});else e.target.checked=true}}),n)));
+  const ev=(n,...extra)=>{const r=(f,c,...more)=>{const id="s_"+n+f;c.id=id;return el("div",{className:"set"},el("label",{htmlFor:id,textContent:L.ev[f]}),el("div",{className:"row"},c,...more))},k=f=>n+"_"+f;
+    const so=el("select",{onchange:e=>save({[k("sound")]:e.target.value})},...Object.entries(L.snd).map(([v,t])=>el("option",{value:v,textContent:t})));so.value=s[k("sound")];
+    const cb=f=>el("input",{type:"checkbox",checked:s[k(f)],onchange:e=>save({[k(f)]:e.target.checked})});
+    return grp(n,r("sound",so,el("button",{textContent:L.try,onclick:async()=>{await api("/api/stick/test",{ev:n});$("saved").textContent=L.played;setTimeout(()=>$("saved").textContent="",4000)}})),r("vol",el("input",{type:"range",min:5,max:100,value:s[k("vol")],onchange:e=>save({[k("vol")]:+e.target.value})})),r("repeat",nm(k("repeat"),0,600)),r("screen",cb("screen")),r("night",cb("night")),...extra)};
+  $("settings").replaceChildren(ev("wait",chk("stop_when_here")),ev("done",row("done_min",nm("done_min",0,3600))),ev("limit",row("warn1",nm("warn1",5,90)),row("warn2",nm("warn2",1,50)),chk("warn_forecast")),
+    grp("screen",rg("bright",10,255),row("dim_after",nm("dim_after",0,3600)),chk("motion_wake"),sel("offline",L.off)),grp("screens",bits("screens",["Orbit","Terminal","Block","Cell","Classic","Forecast","Graph","Pip","Clock","PC"])),grp("pc",bits("pc_items",Object.values(L.pcn))),
+    grp("other",chk("notify"),chk("sound"),rg("volume",0,255),row("quiet",nm("quiet_from",0,23),q2),sel("source",L.src),...(S.demo?[]:[row("key",...kb)])));
 }
 function setup(){const bad=S.error&&["cookie","no_source"].includes(S.error.code);$("setup").hidden=S.demo||!(bad||keyOpen);$("keyCancel").hidden=!keyOpen||bad}
 function pressed(){for(const k in ui)$(k).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===ui[k]));$("lang").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===S.settings.lang));$("asTable").setAttribute("aria-pressed",table)}
 function status(){const e=S.error;$("fresh").textContent=e?L.err[e.code]??L.err.other:S.data?L.fresh(now()-S.data.ts):""}
-function all(){const nl=T[S.settings.lang];if(nl!==L||!$("refresh").textContent){L=nl;drawn="";labels()}$("demo").hidden=!S.demo;pressed();status();setup();hero();stick();drawSettings();drawLine();drawInsights();drawProjects()}
+function all(){const nl=T[S.settings.lang];if(nl!==L||!$("refresh").textContent){L=nl;drawn="";labels()}$("demo").hidden=!S.demo;pressed();status();setup();hero();stick();drawSettings();drawLine();drawInsights();drawProjects();drawLive()}
 async function load(){try{S=await api("/api/state");offset=S.now-Date.now()/1000;all()}catch(e){$("fresh").textContent=L.lost}}
 async function slow(){try{[hist,ins,proj]=await Promise.all([api("/api/history?range="+ui.range),api("/api/insights"),api("/api/projects")]);if(S)all()}catch(e){}}
 for(const k of Object.keys(ui))$(k).addEventListener("click",async e=>{const v=e.target.dataset.v;if(!v)return;ui[k]=v;if(k==="range")try{hist=await api("/api/history?range="+v)}catch(x){}if(S)all()});
@@ -329,7 +366,18 @@ const stickNote=t=>{$("stickNote").textContent=t;setTimeout(()=>$("stickNote").t
 $("ping").onclick=async()=>{await api("/api/stick/ping",{});stickNote(L.pinged)};
 $("msgForm").onsubmit=async e=>{e.preventDefault();if(!$("msg").value.trim())return;await api("/api/stick/message",{text:$("msg").value});$("msg").value="";stickNote(L.sent)};
 let rs;addEventListener("resize",()=>{clearTimeout(rs);rs=setTimeout(()=>S&&all(),150)});
-labels();load().then(slow);setInterval(load,10000);setInterval(slow,60000);
+let live=null,hookMsg="";
+function drawLive(){if(!live||!S)return;const c=live.claude,p=live.pc,on=live.hooks||S.demo;
+  $("clState").textContent=on?L.cl[c.st]+(c.count>1?` (${c.count})`:""):"";$("clState").className="state "+(c.st==="wait"?"warn":c.st==="idle"?"dim":"good");
+  $("clText").textContent=!on?L.clOff:c.st==="idle"?"":L.clFor(c.sec<60?`${c.sec} ${L===T.ru?"сек":"sec"}`:dur(c.sec),c.project);
+  $("hooks").textContent=live.hooks?L.hooksOff:L.hooksOn;$("hooks").className=live.hooks?"":"primary";$("hooks").hidden=S.demo;$("hooksNote").textContent=S.demo?"":hookMsg||(live.hooks?"":L.hooksInfo);
+  const tile=(n,v,u,pct,sub)=>el("div",{},el("span",{className:"dim small",textContent:L.pcn[n]}),el("b",{textContent:v<0?"—":v+u}),el("div",{className:"bar"},el("i",{style:`width:${Math.max(0,Math.min(100,pct))}%;background:var(--${pct>=90?"bad":pct>=75?"warn":"accent"})`})),el("span",{className:"dim small",textContent:sub||"\u00a0"}));
+  const mem=(u,t)=>t?`${u} / ${Math.round(t)} ${L.gb}`:"",a=[tile("cpu",p.cpu,"%",p.cpu),tile("ram",p.ram,"%",p.ram,mem(p.ram_used,p.ram_total))];
+  if(p.gpu>=0||p.gpu_temp>=0)a.push(tile("gpu",p.gpu,"%",p.gpu),tile("gpu_temp",p.gpu_temp,"°",p.gpu_temp),tile("vram",p.vram_total?Math.round(p.vram_used/p.vram_total*100):-1,"%",p.vram_total?p.vram_used/p.vram_total*100:0,mem(p.vram_used,p.vram_total)));
+  $("pc").replaceChildren(...a)}
+async function tick(){if(document.hidden)return;try{live=await api("/api/live");drawLive()}catch(e){}}
+$("hooks").onclick=async()=>{const off=live&&live.hooks;try{await api("/api/hooks/"+(off?"disconnect":"connect"),{});hookMsg=off?"":L.hooksOk}catch(e){hookMsg=L.hooksBad}tick()};
+labels();load().then(slow).then(tick);setInterval(tick,2000);setInterval(load,10000);setInterval(slow,60000);
 </script>
 </body>
 </html>

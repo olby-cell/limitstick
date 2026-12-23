@@ -15,8 +15,10 @@ os.environ.update(LIMITSTICK_DATA=TMP.name, LIMITSTICK_PORT="8791", LIMITSTICK_D
 os.environ.pop("LIMITSTICK_DEMO", None)
 sys.path.insert(0, str(Path(__file__).parents[1] / "app"))
 
+import claude  # noqa: E402
 import config  # noqa: E402
 import history  # noqa: E402
+import pc  # noqa: E402
 import projects  # noqa: E402
 import source  # noqa: E402
 import web  # noqa: E402
@@ -171,6 +173,97 @@ class TestProjects(unittest.TestCase):
         self.assertNotIn("секрет", repr(p.items))
 
 
+class TestPc(unittest.TestCase):
+    def test_gpu_line(self):
+        self.assertEqual(pc.parse_gpu("7, 43.69, 846, 12288"), [7, 44, 846, 12288])
+        self.assertEqual(pc.parse_gpu("[N/A], 40, 1, 2"), [-1, 40, 1, 2])
+        self.assertIsNone(pc.parse_gpu("error"))
+
+    def test_real_sensors(self):
+        p = pc.PcLoad()
+        time.sleep(0.3)
+        d = p.sample()
+        self.assertTrue(0 <= d["cpu"] <= 100 and 0 < d["ram"] <= 100 and d["ram_used"] < d["ram_total"], d)
+
+
+class TestClaude(unittest.TestCase):
+    def setUp(self):
+        self.idle = 1000
+        self.c = claude.ClaudeState(config.Settings(), idle=lambda: self.idle)
+
+    def ev(self, name, t, sid="s", **k):
+        self.c.event({"hook_event_name": name, "session_id": sid, "cwd": "C:\\w\\shop", **k}, NOW + t)
+
+    def st(self, t):
+        return self.c.summary(NOW + t)
+
+    def test_ask_answer_done(self):
+        self.ev("UserPromptSubmit", 0)
+        self.assertEqual((self.st(5)["st"], self.st(5)["sec"], self.st(5)["project"]), ("work", 5, "shop"))
+        self.ev("PreToolUse", 6, tool_name="Bash")
+        self.ev("PermissionRequest", 6, tool_name="Bash")
+        self.ev("Notification", 12)
+        s = self.st(13)
+        self.assertEqual((s["st"], s["wait_id"], s["repeat"], s["sec"]), ("wait", 1, True, 7))
+        self.ev("PostToolUse", 20, tool_name="Bash")
+        self.assertEqual(self.st(21)["st"], "work")
+        self.ev("Stop", 40)
+        s = self.st(41)
+        self.assertEqual((s["st"], s["done_id"], s["sec"]), ("done", 1, 40))
+        self.assertEqual(self.st(41 + claude.DONE_TTL)["st"], "idle")
+
+    def test_no_repeat_when_person_is_back(self):
+        self.ev("PermissionRequest", 0, tool_name="Bash")
+        self.idle = 2
+        self.assertFalse(self.st(10)["repeat"])
+        self.idle = 11   # последнее касание было до вопроса
+        self.assertTrue(self.st(10)["repeat"])
+
+    def test_parallel_tools_and_denial(self):
+        self.ev("PermissionRequest", 0, tool_name="Bash")
+        self.ev("PreToolUse", 1, tool_name="Read")
+        self.ev("PostToolUse", 5, tool_name="Read")
+        self.assertEqual(self.st(6)["st"], "wait")
+        self.ev("PreToolUse", 9, tool_name="Read")   # отказали, Claude пошёл дальше
+        self.assertEqual(self.st(10)["st"], "work")
+
+    def test_question_interrupt_short_and_two_sessions(self):
+        self.ev("PreToolUse", 0, tool_name="AskUserQuestion")
+        self.assertEqual(self.st(1)["st"], "wait")
+        self.ev("Interrupt", 2)
+        self.assertEqual(self.st(3)["st"], "idle")
+        self.ev("UserPromptSubmit", 10)
+        self.ev("Stop", 14)
+        self.assertEqual(self.st(15)["done_id"], 0)   # короткий ответ
+        self.ev("UserPromptSubmit", 20, sid="b")
+        self.ev("PermissionRequest", 21, sid="c", tool_name="Edit")
+        self.assertEqual((self.st(22)["st"], self.st(22)["count"]), ("wait", 2))
+        self.ev("SessionEnd", 23, sid="c")
+        self.assertEqual(self.st(24)["st"], "work")
+
+    def test_connect_keeps_foreign_settings(self):
+        old = claude.SETTINGS
+        claude.SETTINGS = Path(TMP.name) / "cc" / "settings.json"
+        try:
+            foreign = {"model": "x", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "ding"}]}]}}
+            claude.SETTINGS.parent.mkdir()
+            claude.SETTINGS.write_text(json.dumps(foreign), "utf-8-sig")
+            claude.connect()
+            claude.connect()
+            d = json.loads(claude.SETTINGS.read_text("utf-8"))
+            self.assertEqual((d["model"], len(d["hooks"]["Stop"])), ("x", 2))
+            self.assertTrue(claude.connected())
+            claude.disconnect()
+            self.assertEqual(json.loads(claude.SETTINGS.read_text("utf-8")), foreign)
+            self.assertFalse(claude.connected())
+            claude.SETTINGS.write_text("{broken", "utf-8")
+            with self.assertRaises(ValueError):
+                claude.connect()
+            self.assertEqual(claude.SETTINGS.read_text("utf-8"), "{broken")
+        finally:
+            claude.SETTINGS = old
+
+
 class TestWeb(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -200,7 +293,7 @@ class TestWeb(unittest.TestCase):
         d = json.loads(b)
         self.assertEqual((code, d["ok"], d["session_used"]), (200, True, 25))
         self.assertEqual(self.m.dashboard()["stick"]["bat"], 77)
-        self.assertLess(len(b), 1500)
+        self.assertLess(len(b), 2000)
 
     def test_foreign_requests_refused(self):
         self.assertEqual(self.call("/api/state", Host="evil.example")[0], 403)
@@ -219,8 +312,20 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(self.m.usage()["msg"], "Привет мир")
         self.assertEqual(self.call("/api/nope")[0], 404)
 
+    def test_hook_and_stick_settings(self):
+        e = {"hook_event_name": "PermissionRequest", "session_id": "q", "tool_name": "Bash", "tool_input": {"command": "секрет"}}
+        self.assertEqual(self.call("/hook", e)[0], 403)
+        self.assertEqual(self.call("/hook", e, **{"X-LimitStick": "1"}), (200, b""))
+        d = json.loads(self.call("/usage?pc=1&set=bright:120,wait_sound:3,done_screen:0,source:key,volume:9999")[1])
+        self.assertEqual((d["claude"]["st"], len(d["pc"])), ("wait", 8))
+        self.assertEqual((self.s["bright"], self.s["wait_sound"], self.s["done_screen"]), (120, "squeak", False))
+        self.assertEqual((self.s["source"], self.s["volume"]), ("auto", 80))
+        self.assertNotIn("секрет", repr(self.m.claude.sessions))
+        self.call("/api/stick/test", {"ev": "done"}, **{"X-LimitStick": "1"})
+        self.assertEqual(self.m.usage()["test"], "done")
+
     def test_pages(self):
-        for p in ("/", "/api/state", "/api/history?range=7d", "/api/insights", "/api/projects"):
+        for p in ("/", "/api/state", "/api/history?range=7d", "/api/insights", "/api/projects", "/api/live"):
             self.assertEqual(self.call(p)[0], 200, p)
 
 

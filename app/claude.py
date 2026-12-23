@@ -1,0 +1,168 @@
+"""Чем занят Claude Code: работает, ждёт ответа или закончил. Источник — официальные hooks.
+
+Документация: https://code.claude.com/docs/en/hooks
+Храним только номер сессии, имя папки и состояние. Текст запросов и команд не сохраняется.
+"""
+import ctypes
+import json
+import os
+import shutil
+import threading
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+from config import PORT
+
+SETTINGS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
+URL = f"http://127.0.0.1:{PORT}/hook"
+ASK_TOOLS = "AskUserQuestion|ExitPlanMode"      # эти инструменты сами ждут ответа человека
+EVENTS = {
+    "UserPromptSubmit": None, "PreToolUse": None, "PostToolUse": None, "PostToolUseFailure": None,
+    "PermissionRequest": None, "Notification": "permission_prompt|elicitation_dialog|agent_needs_input",
+    "Stop": None, "StopFailure": None, "Interrupt": None, "SessionEnd": None,
+}
+WORK_TTL, WAIT_TTL, DONE_TTL = 3 * 3600, 3600, 600
+
+
+def idle_seconds():
+    """Сколько секунд никто не трогал клавиатуру и мышь."""
+    class Info(ctypes.Structure):
+        _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
+    i = Info(size=ctypes.sizeof(Info))
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(i)):
+        return 0.0
+    return ((ctypes.windll.kernel32.GetTickCount() - i.tick) & 0xFFFFFFFF) / 1000
+
+
+class ClaudeState:
+    def __init__(self, settings, idle=idle_seconds):
+        self.settings = settings
+        self.idle = idle
+        self.lock = threading.Lock()
+        self.sessions = {}     # номер сессии -> {st, since, started, project, waits: {агент: (время, инструмент)}}
+        self.wait_id = self.done_id = 0
+        self.last_seen = 0
+
+    def event(self, d, now=None):
+        now = now or time.time()
+        name, sid = d.get("hook_event_name"), str(d.get("session_id") or "")
+        if not sid or name not in EVENTS:
+            return
+        agent, tool = str(d.get("agent_id") or ""), str(d.get("tool_name") or "")
+        with self.lock:
+            self.last_seen = now
+            if name == "SessionEnd":
+                self.sessions.pop(sid, None)
+                return
+            s = self.sessions.setdefault(sid, {"st": "work", "since": now, "started": now, "project": "", "waits": {}})
+            cwd = str(d.get("cwd") or "").replace("\\", "/").rstrip("/")
+            s["project"] = "" if "scratch-workspaces" in cwd else cwd.split("/")[-1][:24]
+            s["touch"] = now
+            asks = tool in ASK_TOOLS.split("|")
+            if name == "UserPromptSubmit":
+                s.update(st="work", since=now, started=now, waits={})
+            elif name in ("PermissionRequest", "Notification") or (name == "PreToolUse" and asks):
+                if not s["waits"]:
+                    self.wait_id += 1
+                    s.update(st="wait", since=now)
+                    s["waits"][agent] = (now, tool)
+                elif name != "Notification":      # напоминание о том же вопросе новым не считаем
+                    s["waits"].setdefault(agent, (now, tool))
+            elif name in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
+                w = s["waits"].get(agent)
+                # другой инструмент из той же пачки не означает, что на вопрос уже ответили
+                if w and (now - w[0] > 3 if name == "PreToolUse" else w[1] in ("", tool)):
+                    del s["waits"][agent]
+                if not s["waits"] and s["st"] != "work":
+                    s.update(st="work", since=now)
+            elif name in ("Stop", "StopFailure"):
+                if s["st"] != "done" and now - s["started"] >= self.settings["done_min"]:
+                    self.done_id += 1
+                s.update(st="done", since=now, took=round(now - s["started"]), waits={})
+            elif name == "Interrupt":
+                s.update(st="idle", since=now, waits={})
+
+    def summary(self, now=None):
+        now = now or time.time()
+        ttl = {"work": WORK_TTL, "wait": WAIT_TTL, "done": DONE_TTL, "idle": 0}
+        with self.lock:
+            for k in [k for k, s in self.sessions.items() if now - s["touch"] > WORK_TTL]:
+                del self.sessions[k]
+            live = [s for s in self.sessions.values() if now - s["touch"] < ttl[s["st"]]]
+            best = min(live, key=lambda s: (("wait", "work", "done").index(s["st"]), -s["since"]), default=None)
+            out = {"st": best["st"] if best else "idle", "wait_id": self.wait_id, "done_id": self.done_id, "repeat": False,
+                   "sec": 0, "project": "", "count": sum(s["st"] in ("work", "wait") for s in live)}
+            if best:
+                start = best["started"] if best["st"] == "work" else best["since"]
+                out.update(project=best["project"], sec=best.get("took", 0) if best["st"] == "done" else int(now - start))
+            waiting = [s["since"] for s in live if s["st"] == "wait"]
+        if waiting:
+            # человек подошёл к компьютеру после вопроса — больше не пищим
+            here = self.settings["stop_when_here"] and self.idle() < now - max(waiting) - 1
+            out["repeat"] = not here
+        return out
+
+
+# ---------- подключение к Claude Code ----------
+def _read():
+    try:
+        data = json.loads(SETTINGS.read_text("utf-8-sig") or "{}")
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
+        raise ValueError("settings.json")
+    return data
+
+
+def _is_ours(h):
+    return isinstance(h, dict) and h.get("type") == "http" and str(h.get("url", "")).endswith("/hook") \
+        and "X-LimitStick" in (h.get("headers") or {})
+
+
+def _without_ours(data):
+    hooks = {}
+    for event, groups in data.get("hooks", {}).items():
+        keep = []
+        for g in groups if isinstance(groups, list) else []:
+            inner = g.get("hooks") if isinstance(g, dict) else None
+            if not isinstance(inner, list) or not any(map(_is_ours, inner)):
+                keep.append(g)
+            elif rest := [h for h in inner if not _is_ours(h)]:
+                keep.append({**g, "hooks": rest})
+        if keep or not isinstance(groups, list):
+            hooks[event] = keep if isinstance(groups, list) else groups
+    out = {k: v for k, v in data.items() if k != "hooks"}
+    return {**out, "hooks": hooks} if hooks else out
+
+
+def _write(data):
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    if SETTINGS.exists():
+        shutil.copy2(SETTINGS, SETTINGS.with_name("settings.before-limitstick.json"))
+    tmp = SETTINGS.with_name("settings.limitstick.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
+    os.replace(tmp, SETTINGS)
+
+
+def connected():
+    try:
+        hooks = _read().get("hooks", {})
+    except (OSError, ValueError):
+        return False
+    return all(any(_is_ours(h) and h["url"] == URL for g in hooks.get(e, []) if isinstance(g, dict) for h in g.get("hooks", []))
+               for e in EVENTS)
+
+
+def connect():
+    """Добавляет наши hooks в настройки Claude Code. Чужие настройки не меняются, рядом остаётся копия."""
+    data = _without_ours(_read())
+    hooks = data.setdefault("hooks", {})
+    for event, matcher in EVENTS.items():
+        ours = {"hooks": [{"type": "http", "url": URL, "timeout": 3, "headers": {"X-LimitStick": "1"}}]}
+        hooks.setdefault(event, []).append({"matcher": matcher, **ours} if matcher else ours)
+    _write(data)
+
+
+def disconnect():
+    _write(_without_ours(_read()))

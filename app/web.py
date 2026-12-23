@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+import claude
 import config
 from config import DISCOVERY_PORT, PORT, log
 from source import FetchError, KeySource
@@ -54,13 +55,16 @@ class Handler(BaseHTTPRequestHandler):
             if not is_lan(self.client_address[0]):
                 return self._send(403, {"error": "lan"})
             self._stick_seen(q)
-            return self._send(200, self.monitor.usage())
+            self._stick_settings(q.get("set", ""))
+            return self._send(200, self.monitor.usage(q.get("pc") == "1"))
         if not self._local():
             return self._send(403, {"error": "local"})
         if url.path == "/":
             return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/state":
             return self._send(200, {**self.monitor.dashboard(), "settings": self.settings.values})
+        if url.path == "/api/live":
+            return self._send(200, {**self.monitor.live(), "hooks": claude.connected()})
         if url.path == "/api/history":
             return self._send(200, self.monitor.history.series(RANGES.get(q.get("range"), 86400)))
         if url.path == "/api/insights":
@@ -68,6 +72,21 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/projects":
             return self._send(200, self.projects.summary())
         self._send(404, {"error": "not_found"})
+
+    def _stick_settings(self, text):
+        """Настройки, изменённые кнопками стика: «bright:120,wait_sound:squeak»."""
+        for part in text.split(",")[:40]:
+            key, _, raw = part.partition(":")
+            if key not in config.STICK_KEYS:
+                continue
+            default = config.SCHEMA[key][0]
+            try:
+                value = raw == "1" if isinstance(default, bool) else int(raw) if isinstance(default, int) else raw
+                if key.endswith("_sound") and raw.isdigit():
+                    value = config.SOUNDS[int(raw)]
+                self.settings.update({key: value})
+            except (ValueError, IndexError):
+                log.warning("Стик прислал неверную настройку: %s", key[:20])
 
     def _stick_seen(self, q):
         if "bat" not in q:
@@ -87,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "local"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= size <= 10000:
+            if not 0 <= size <= (20_000_000 if self.path == "/hook" else 10000):
                 raise ValueError
             body = json.loads(self.rfile.read(size) or b"{}")
             if not isinstance(body, dict):
@@ -95,6 +114,21 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"error": "bad_request"})
         m, path = self.monitor, urlsplit(self.path).path
+        if path == "/hook":
+            m.claude.event(body)
+            return self._send(200, b"")
+        if path in ("/api/hooks/connect", "/api/hooks/disconnect") and not config.DEMO:
+            try:
+                (claude.connect if path.endswith("/connect") else claude.disconnect)()
+            except (OSError, ValueError) as e:
+                log.warning("Настройки Claude Code не изменены: %s", e)
+                return self._send(400, {"error": "claude_settings"})
+            return self._send(200, {"ok": True})
+        if path == "/api/stick/test":
+            if body.get("ev") not in ("wait", "done", "limit"):
+                return self._send(400, {"error": "bad_value"})
+            m.test = {"id": m.test["id"] + 1, "ev": body["ev"]}
+            return self._send(200, {"ok": True})
         if path == "/api/settings":
             try:
                 self.settings.update(body)
