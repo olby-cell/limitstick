@@ -7,7 +7,6 @@ import ctypes
 import json
 import logging
 import os
-import re
 import secrets
 import shutil
 import subprocess
@@ -21,24 +20,21 @@ import winreg
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import serial
-from serial.tools import list_ports
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import flasher
+from flasher import Fail, Link, find_stick, hello
 
-VERSION = "3.7"
+VERSION = "3.8"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 PAYLOAD = HERE / "payload"
 TARGET = Path(os.environ.get("LIMITSTICK_TARGET") or Path(os.environ["LOCALAPPDATA"]) / "Programs" / "LimitStick")
 APP = "http://127.0.0.1:8770"
-USB = {(0x1A86, 0x55D4): "plus2", (0x0403, 0x6001): "plus"}
-CHIPS = {"ESP32-PICO-V3-02": "plus2", "ESP32-PICO-D4": "plus"}
 REG = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\LimitStick"
 NO_WINDOW = 0x08000000
 TOKEN = secrets.token_urlsafe(24)
+INSTALLED = None
 log = logging.getLogger("setup")
-
-
-class Fail(Exception):
-    """Понятная человеку ошибка: код, по которому страница покажет текст."""
 
 
 # ---------- приложение ----------
@@ -65,13 +61,51 @@ def app_running():
         return None
 
 
+def installed_version():
+    """Что уже стоит на компьютере, или None."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG) as k:
+            version = winreg.QueryValueEx(k, "DisplayVersion")[0]
+        return version if (TARGET / "LimitStick.exe").exists() else None
+    except OSError:
+        return None
+
+
+def rename(src, dst):
+    """Антивирус может ненадолго придержать новые файлы, поэтому пробуем до 10 секунд."""
+    for attempt in range(20):
+        try:
+            return src.rename(dst)
+        except OSError:
+            if attempt == 19:
+                raise
+            time.sleep(0.5)
+
+
+def launch():
+    if getattr(sys, "frozen", False):          # приложение не должно искать библиотеки во временной папке установщика
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    return subprocess.Popen([str(TARGET / "LimitStick.exe"), "--quiet"], cwd=str(TARGET), close_fds=True,
+                            env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+
+
+def wait_app(version=None):
+    for _i in range(60):
+        state = app_running()
+        if state and version in (None, state["version"]):
+            return state
+        time.sleep(0.5)
+    return None
+
+
 def install_app(job, _):
     job(5, "close")
     if app_running():
         try:
             app("/api/quit", {})
-        except Fail:       # версии до 3.4 так закрываться не умеют
-            pass
+        except Fail as e:       # версии до 3.4 так закрываться не умеют
+            if str(e) == "flashing":
+                raise
         for _i in range(20):
             if not app_running():
                 break
@@ -80,35 +114,45 @@ def install_app(job, _):
             raise Fail("app_busy")
     job(20, "copy")
     new, old = TARGET.with_name("LimitStick.new"), TARGET.with_name("LimitStick.old")
+    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    os.chdir(TARGET.parent)                    # папку, в которой мы находимся, Windows переименовать не даст
+    if old.exists() and not TARGET.exists():   # прошлая установка оборвалась: сначала возвращаем рабочую версию
+        rename(old, TARGET)
     for p in (new, old):
         shutil.rmtree(p, ignore_errors=True)
-    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    process = None
     try:
         shutil.copytree(PAYLOAD / "app", new)
         job(60, "copy")
         if TARGET.exists():
-            TARGET.rename(old)
-        new.rename(TARGET)
-    except OSError as e:
-        log.exception("Копирование")
-        if old.exists() and not TARGET.exists():
-            old.rename(TARGET)
-        raise Fail("copy") from e
+            rename(TARGET, old)
+        rename(new, TARGET)
+        job(85, "start")
+        process = launch()
+        state = wait_app(VERSION)
+        if not state:
+            raise Fail("app_off")
+    except (OSError, Fail) as e:               # новая версия не заработала: возвращаем прежнюю
+        log.exception("Установка")
+        if process:
+            process.kill()
+            process.wait(10)
+        if old.exists():
+            if TARGET.exists():
+                shutil.rmtree(new, ignore_errors=True)
+                rename(TARGET, new)
+            rename(old, TARGET)
+            launch()
+        shutil.rmtree(new, ignore_errors=True)
+        raise e if isinstance(e, Fail) else Fail("copy") from e
     shutil.rmtree(old, ignore_errors=True)
-    job(75, "links")
+    job(95, "links")
     if "LIMITSTICK_TARGET" not in os.environ:
-        register()
-    job(85, "start")
-    if getattr(sys, "frozen", False):          # приложение не должно искать библиотеки во временной папке установщика
-        ctypes.windll.kernel32.SetDllDirectoryW(None)
-    subprocess.Popen([str(TARGET / "LimitStick.exe"), "--quiet"], cwd=str(TARGET), close_fds=True,
-                     env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
-    for _i in range(60):
-        state = app_running()
-        if state:
-            return {"has_key": state["has_key"], "version": state["version"], "autostart": state["autostart"]}
-        time.sleep(0.5)
-    raise Fail("app_off")
+        try:
+            register()
+        except OSError:
+            log.exception("Ярлыки")            # программа уже работает, из-за ярлыка её не откатываем
+    return {"has_key": state["has_key"], "version": state["version"], "autostart": state["autostart"], "stick": state["stick"].get("fw")}
 
 
 def register():
@@ -131,104 +175,8 @@ def register():
 
 
 # ---------- стик ----------
-def find_stick():
-    return next((p.device for p in list_ports.comports() if (p.vid, p.pid) in USB), None)
-
-
-def esptool(port, args, on_percent=None):
-    """Запускает esptool и возвращает его вывод."""
-    cmd = [str(PAYLOAD / "esptool.exe"), "--chip", "esp32", "--port", port, "--baud", "460800", *args]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=NO_WINDOW,
-                         env={**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"})
-    out, tail = [], b""
-    while chunk := p.stdout.read1(400):
-        out.append(chunk)
-        tail = (tail + chunk)[-300:]
-        found = re.findall(rb"0x([0-9a-f]+)[^\r\n%]*?(\d{1,3}(?:\.\d+)?)\s?%", tail)
-        if found and on_percent:
-            on_percent(int(found[-1][0], 16), float(found[-1][1]))
-    text = b"".join(out).decode("utf-8", "replace")
-    if p.wait():
-        log.error("esptool %s:\n%s", args[0], text[-3000:])
-        raise Fail("usb_busy" if "PermissionError" in text or "Access is denied" in text else "flash")
-    return text
-
-
 def flash(job, _):
-    port = find_stick()
-    if not port:
-        raise Fail("no_usb")
-    job(3, "chip")
-    text = esptool(port, ["flash-id"])
-    model = next((m for chip, m in CHIPS.items() if chip in text), None)
-    log.info("Стик %s: %s", port, model)
-    if not model:
-        raise Fail("model")
-    fw = PAYLOAD / "firmware" / model
-    parts = [("0x1000", "bootloader.bin"), ("0x8000", "partitions.bin"), ("0xe000", "boot_app0.bin"), ("0x10000", "limitstick.bin")]
-    args = ["write-flash", "-z", "--flash-mode", "keep", "--flash-freq", "keep", "--flash-size", "keep"]
-    for addr, name in parts:
-        args += [addr, str(fw / name)]
-    job(8, "write", model=model)
-    total = (fw / "limitstick.bin").stat().st_size
-    def progress(addr, _pct):
-        if addr >= 0x10000:                    # почти всё время занимает сама программа
-            job(8 + 80 * min(1, (addr - 0x10000) / total), "write")
-    for attempt in (1, 2):                     # кабель мог шевельнуться: одна повторная попытка
-        try:
-            esptool(find_stick() or port, args, progress)
-            break
-        except Fail:
-            if attempt == 2:
-                raise
-            time.sleep(2)
-    job(92, "boot")
-    return {"model": model, "fw": hello()}
-
-
-class Link:
-    """Разговор со стиком по кабелю."""
-    def __enter__(self):
-        port = find_stick()
-        if not port:
-            raise Fail("no_usb")
-        self.s = serial.Serial(None, 921600, timeout=0.5, write_timeout=2)
-        self.s.port, self.s.dtr, self.s.rts = port, False, False
-        try:
-            self.s.open()
-        except (OSError, serial.SerialException) as e:
-            raise Fail("usb_busy") from e
-        return self
-
-    def __exit__(self, *_):
-        self.s.close()
-
-    def ask(self, data, prefix, seconds):
-        try:
-            self.s.reset_input_buffer()
-            self.s.write(data)
-            end = time.monotonic() + seconds
-            while time.monotonic() < end:
-                line = self.s.readline().strip()
-                if line.startswith(prefix):
-                    return line[len(prefix):].decode("utf-8", "replace").strip()
-        except (OSError, serial.SerialException) as e:
-            raise Fail("no_usb") from e
-        return None
-
-
-def hello(seconds=25):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        try:
-            with Link() as l:
-                answer = l.ask(b"?", b"LIMITSTICK ", 1.5)
-                if answer:
-                    return answer
-        except Fail:
-            pass
-        time.sleep(0.5)
-    raise Fail("no_reply" if find_stick() else "no_usb")
+    return flasher.flash(PAYLOAD / "app", job, log)
 
 
 def networks(job, _):
@@ -362,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/state" and self.headers.get("X-Setup") == TOKEN:
             self.wizard.seen = time.time()
             busy = self.wizard.job["busy"]      # во время работы порт не трогаем
-            return self._send(200, {"job": self.wizard.job, "stick": None if busy else bool(find_stick()), "version": VERSION})
+            return self._send(200, {"job": self.wizard.job, "stick": None if busy else bool(find_stick()), "version": VERSION, "installed": INSTALLED})
         self._send(404, {})
 
     def do_POST(self):
@@ -387,9 +335,26 @@ def open_window(url, size="820,760"):
     webbrowser.open(url)
 
 
+def quiet_update():
+    """Обновление из приложения: без окна. Прежнюю версию при неудаче возвращает install_app."""
+    try:
+        log.info("Обновлено до %s", install_app(lambda pct, stage, **_: log.info("обновление: %s %d%%", stage, pct), {})["version"])
+    except Exception as e:
+        log.exception("Обновление")
+        works = bool(app_running() or wait_app())
+        ru = "Прежняя версия продолжит работать." if works else "Скачайте установщик со страницы LimitStick и запустите его."
+        en = "The previous version keeps working." if works else "Download the installer from the LimitStick page and run it."
+        ctypes.windll.user32.MessageBoxW(None, f"Не получилось обновить LimitStick. {ru}\n\nLimitStick could not be updated ({e}). {en}",
+                                         "LimitStick", 0x40030)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, filename=Path(os.environ["TEMP"]) / "LimitStick-Setup.log", encoding="utf-8",
                         format="%(asctime)s %(levelname)s %(message)s")
+    global INSTALLED
+    INSTALLED = installed_version()
+    if "--update" in sys.argv:
+        return quiet_update()
     Handler.wizard = wizard = Setup()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     srv.daemon_threads = True

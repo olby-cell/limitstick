@@ -5,7 +5,10 @@
 Папки прошивок — результат «arduino-cli compile --output-dir». Нужны pyinstaller и библиотеки из start.bat.
 """
 import argparse
+import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,20 +48,27 @@ def main():
     (payload / "x/LimitStick").rename(payload / "app")
     (payload / "x").rmdir()
     for model, src in (("plus2", a.fw_plus2), ("plus", a.fw_plus)):
-        dst = payload / "firmware" / model
+        dst = payload / "app/firmware" / model
         dst.mkdir(parents=True)
         for part, name in (("bootloader", "bootloader.bin"), ("partitions", "partitions.bin"), (None, "limitstick.bin")):
             shutil.copy2(src / ("limitstick.ino." + (part + "." if part else "") + "bin"), dst / name)
         shutil.copy2(a.boot_app0, dst / "boot_app0.bin")
-    shutil.copy2(a.esptool, payload / "esptool.exe")
+    version = (a.fw_plus2 / "limitstick.ino.bin").read_bytes()
+    found = re.search(r'FW = "([\d.]+)"', (ROOT / "firmware/limitstick/limitstick.ino").read_text("utf-8")).group(1)
+    assert found.encode() in version, "прошивка собрана из другой версии кода"
+    (payload / "app/firmware/info.json").write_text('{"version": "%s"}' % found, "ascii")
+    shutil.copy2(a.esptool, payload / "app/esptool.exe")
     lic = payload / "app/licenses"
     lic.mkdir()
     shutil.copy2(a.esptool.with_name("LICENSE"), lic / "esptool-GPL-2.0.txt")
     (lic / "NOTICE.txt").write_text("Установщик запускает esptool (Espressif, GPL-2.0) как отдельную программу без изменений.\n"
                                     "Исходный код: https://github.com/espressif/esptool\n", "utf-8")
     run("--onefile", "--windowed", "--name", "LimitStick-Setup", "--icon", WORK / "pip.ico", "--distpath", ROOT, "--specpath", WORK,
-        "--add-data", f"{payload};payload", "--add-data", f"{ROOT / 'installer/setup.html'};.", ROOT / "installer/setup.py")
+        "--paths", ROOT / "app", "--add-data", f"{payload};payload", "--add-data", f"{ROOT / 'installer/setup.html'};.", ROOT / "installer/setup.py")
     out = ROOT / "LimitStick-Setup.exe"
+    code = {f: re.search(r'VERSION = "([\d.]+)"', (ROOT / f).read_text("utf-8")).group(1) for f in ("app/config.py", "installer/setup.py")}
+    assert set(code.values()) == {found}, f"версии различаются: {code}, прошивка {found}"
+    (WORK / "built.json").write_text(json.dumps({"version": found, "sha256": hashlib.sha256(out.read_bytes()).hexdigest()}), "ascii")
     print(out, round(out.stat().st_size / 2**20, 1), "МБ")
 
 
