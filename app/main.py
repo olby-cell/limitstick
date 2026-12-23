@@ -150,7 +150,8 @@ def main():
         open_panel()
         return
     settings = config.Settings()
-    monitor, projects = Monitor(settings), Projects()
+    monitor, projects = Monitor(settings), Projects(db=config.DATA / "tokens.db")
+    monitor.projects = projects
     updates, stick = Updates(settings), StickUpdate(log)
     updates.blocked, stick.blocked = lambda: stick.job["busy"], lambda: updates.job["busy"]
     httpd = make_server(monitor, settings, projects, updates, stick)

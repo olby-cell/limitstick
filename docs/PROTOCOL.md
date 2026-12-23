@@ -69,7 +69,7 @@ From an app in demo mode (`LIMITSTICK_DEMO=1`), with `spark` shortened:
   "cfg": {
     "bri": 128, "dim": 0, "vol": 255, "quiet": false, "clock": false, "motion": true,
     "w1": 20, "w2": 10, "wf": true, "k1": 20, "k2": 10, "ru": true,
-    "scr": 1023, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
+    "scr": 2047, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
     "wait": [1, 100, 1, 10, 0], "done": [4, 100, 1, 0, 0], "limit": [5, 100, 1, 0, 0],
     "uac": [2, 100, 1, 10, 0], "bg": [7, 100, 1, 0, 0]
   },
@@ -99,6 +99,7 @@ All times are Unix time in seconds, UTC.
 | `eta` | integer | When the 5-hour limit will run out at this speed. `0`: it is not expected to run out before the reset |
 | `proj` | integer, % | Expected use at the 5-hour reset, at most 100. `-1`: not enough data |
 | `wproj` | integer, % | Expected use at the weekly reset, at most 999. `-1`: no forecast, including the first 10% of the week |
+| `tok` | array of 4 numbers | Claude Code tokens without cache reads: today, 7 days, all time, and the Unix time the count starts from. Missing until the logs have been read. The numbers can exceed 32 bits |
 | `spark` | array of integers, % | Use in the current 5-hour window, one value per 5 minutes from its start, up to 60 values. `-1`: no data for that slot. Empty array: no active window |
 
 `error_code` is one of:
@@ -184,7 +185,7 @@ GPU values are available only for NVIDIA cards. The PC measures every 2 seconds 
 | `wf` | boolean | Warn when the limit is expected to run out before the reset |
 | `k1`, `k2` | integer, % left | Warning levels for the weekly limit |
 | `ru` | boolean | `true`: Russian. `false`: English |
-| `scr` | 1..1023 | Enabled screens, one bit each. From bit 0: ORBIT, TERMINAL, BLOCK, CELL, CLASSIC, FORECAST, GRAPH, PIP, CLOCK, PC |
+| `scr` | 1..2047 | Enabled screens, one bit each. From bit 0: ORBIT, TERMINAL, BLOCK, CELL, CLASSIC, FORECAST, GRAPH, PIP, CLOCK, PC, TOKENS |
 | `pip` | 0..3 | Pip's scenes: `mix`, `seed`, `wheel`, `jar` |
 | `party` | 3..600, seconds | How long Pip celebrates before going to sleep |
 | `pcm` | 1..31 | Items on the PC screen, one bit each. From bit 0: GPU, GPU temperature, GPU memory, CPU, RAM |
@@ -251,7 +252,7 @@ Names here differ from the short names in `cfg`:
 | `volume` | 0..255 | `vol` |
 | `motion_wake` | 0 or 1 | `motion` |
 | `offline` | 0 `off`, 1 `clock` | `clock` |
-| `screens` | 1..1023 | `scr` |
+| `screens` | 1..2047 | `scr` |
 | `pc_items` | 1..31 | `pcm` |
 | `pc_awake` | 0 or 1 | `awake` |
 | `pip_set` | 0..3 | `pip` |

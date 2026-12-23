@@ -178,6 +178,52 @@ void renderPip() {
 }
 
 // ---------- PC: нагрузка компьютера ----------
+String grouped(double v) {                 // 12 345 678
+  char b[24];
+  snprintf(b, sizeof(b), "%llu", (unsigned long long)v);
+  String s = b;
+  for (int i = (int)s.length() - 3; i > 0; i -= 3) s = s.substring(0, i) + " " + s.substring(i);
+  return s;
+}
+
+void renderTokens() {
+  cv.fillScreen(C_BG);
+  cv.setTextSize(1);
+  cv.setFont(&FONT_SM);
+  cv.setTextDatum(middle_left);
+  cv.setTextColor(C_ACCENT);
+  cv.drawString(L("Токены Claude Code", "Claude Code tokens"), 8, 10);
+  drawBattery(234, 5);
+  if (tokV[0] < 0) {
+    cv.setTextDatum(middle_center);
+    cv.setTextColor(C_DIM);
+    cv.drawString(err.length() ? err : String(L("Считаю...", "Counting...")), 120, 74);
+    return;
+  }
+  static const char* RU[] = {"Сегодня", "7 дней", "Всё время"};
+  static const char* EN[] = {"Today", "7 days", "All time"};
+  for (int i = 0; i < 3; i++) {
+    int y = 21 + i * 38;
+    cv.fillRoundRect(2, y, 236, 35, 6, C_CARD);
+    cv.setFont(&FONT_SM);
+    cv.setTextDatum(middle_left);
+    cv.setTextColor(C_DIM);
+    cv.drawString(cfgRu ? RU[i] : EN[i], 9, i == 2 && tokSince ? y + 11 : y + 18);
+    if (i == 2 && tokSince) {              // Claude Code удаляет старые журналы: показываем, с какого дня идёт счёт
+      tm r = localTm(tokSince);
+      char b[20];
+      snprintf(b, sizeof(b), cfgRu ? "с %02d.%02d.%02d" : "from %02d.%02d.%02d", r.tm_mday, r.tm_mon + 1, r.tm_year % 100);
+      cv.drawString(b, 9, y + 24);
+    }
+    String n = grouped(tokV[i]);
+    cv.setTextDatum(middle_right);
+    cv.setTextColor(i ? C_TEXT : C_ACCENT);
+    cv.setFont(&fonts::FreeSansBold12pt7b);
+    if (cv.textWidth(n) > 150) cv.setFont(&fonts::FreeSansBold9pt7b);
+    cv.drawString(n, 231, y + 17);
+  }
+}
+
 void renderPc() {
   cv.fillScreen(C_BG);
   cv.setTextSize(1);

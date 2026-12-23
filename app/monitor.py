@@ -78,6 +78,7 @@ class Monitor:
         self.prev = None
         self.sent = set()            # о чём уже предупредили в этом окне
         self.stick = {"seen": 0}
+        self.projects = None
         self.ping = 0
         self.msg = {"id": 0, "text": ""}
         self.test = {"id": 0, "ev": ""}
@@ -250,6 +251,8 @@ class Monitor:
                        "uac": self.signal("uac"), "bg": self.signal("bg")}}
         if ask := self.approvals.current():
             out["ask"] = ask
+        if self.projects and (tok := self.projects.totals()):
+            out["tok"] = tok
         if want_pc:
             p = self.pc.get()
             out["pc"] = [p["gpu"], p["gpu_temp"], p["vram_used"], p["vram_total"], p["cpu"], p["ram"], p["ram_used"], p["ram_total"]]

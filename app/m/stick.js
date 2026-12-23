@@ -2,7 +2,7 @@
 // Вкладка «Стик»: состояние, поиск, сообщение, проверка сигналов и быстрые настройки
 (()=>{
   const {el,t}=UI,POLL=3000,SET_EVERY=5;
-  const SCREENS=["Orbit","Terminal","Block","Cell","Classic","Forecast","Graph","Pip","Clock","PC"]; // бит = номер, как в panel.html
+  const SCREENS=["Orbit","Terminal","Block","Cell","Classic","Forecast","Graph","Pip","Clock","PC","Tokens"]; // бит = номер, как в panel.html
   const EV=()=>[["wait",t("Нужен ответ","Answer needed")],["done",t("Claude закончил","Claude finished")],["bg",t("Работа осталась в фоне","Work continues in the background")],["limit",t("Лимит","Limit")],["uac",t("Windows просит разрешения","Windows asks for permission")]];
   const KEYS=["bright","volume","sound","pip_set","screens"];
   let root=null,shown=false,timer=0,run=0,tick=0,lost="",st=null,conf=null,N={},ctl={},text="";

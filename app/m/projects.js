@@ -18,7 +18,7 @@
   // Сервер отдаёт до 8 строк на список. Итог берём по более полному, разницу показываем строкой «Остальные»
   function view(){
     const s=data[span]||{},sum=(k,i)=>(s[k]||[]).reduce((a,r)=>a+r[i],0);
-    const total=Math.max(sum("projects",1),sum("models",1)),cache=Math.max(sum("projects",2),sum("models",2));
+    const [total,cache]=s.total||[Math.max(sum("projects",1),sum("models",1)),Math.max(sum("projects",2),sum("models",2))];
     const list=(s[kind]||[]).slice(),a=total-sum(kind,1),b=cache-sum(kind,2);
     if(a>0)list.push([OTHER,a,b]);
     return {total,cache,list};
@@ -60,7 +60,7 @@
     if(!data)return;
     const v=view(),has=v.list.length>0;
     UI.show(n.sum,has);UI.show(n.list,has);UI.show(n.none,!has);
-    UI.put(n.total,tok(v.total));UI.put(n.cache,t(`Ещё ${UI.num(v.cache)} прочитано из кэша, в сумму и доли не входит`,`Plus ${UI.num(v.cache)} read from cache, not included in the total or shares`));
+    UI.put(n.total,`${full(v.total)} ${t("токенов","tokens")}`);UI.put(n.cache,t(`Ещё ${UI.num(v.cache)} прочитано из кэша, в сумму и доли не входит`,`Plus ${UI.num(v.cache)} read from cache, not included in the total or shares`)+(span==="all"&&data.since?t(". Счёт идёт с ",". Counted since ")+new Date(data.since*1000).toLocaleDateString(UI.lang()==="ru"?"ru-RU":"en-GB",{day:"numeric",month:"long",year:"numeric"}):""));
     const keep=new Set(v.list.map(r=>r[0]));
     for(const [k,r] of rows)if(!keep.has(k)){r.box.remove();rows.delete(k)}
     // строки переиспользуются: фокус, раскрытая строка и прокрутка остаются на месте
@@ -83,7 +83,7 @@
   }
   function build(){
     const reset=()=>{open=null;rows.clear();n.list.replaceChildren();draw()};
-    const s1=UI.seg([["today",t("Сегодня","Today")],["week",t("7 дней","7 days")]],span,v=>{span=v;reset()});
+    const s1=UI.seg([["today",t("Сегодня","Today")],["week",t("7 дней","7 days")],["all",t("Всё время","All time")]],span,v=>{span=v;reset()});
     const s2=UI.seg([["projects",t("Проекты","Projects")],["models",t("Модели","Models")]],kind,v=>{kind=v;reset()});
     s1.setAttribute("aria-label",t("Период","Period"));s2.setAttribute("aria-label",t("Группировка","Group by"));
     rows.clear();

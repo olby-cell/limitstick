@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.8";
+const char* FW = "3.9";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -51,7 +51,7 @@ String err = "";
 int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10, cfgK1 = 20, cfgK2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
 int  cfgPip = 0, cfgParty = 10;       // набор сценок и сколько секунд Пип радуется
-int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
+int  cfgScreens = 2047, cfgPc = 31;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
 // чем занят Claude
@@ -81,8 +81,10 @@ float shownLeft = 0, shownWeek = 0, starAngle = 0;
 bool flipped = false, swapSides = false, dimmed = false;
 uint32_t frame = 0;
 int style = 0;
-const int STYLES = 10, S_CLOCK = 8, S_PC = 9;
-const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "PIP", "CLOCK", "PC"};
+const int STYLES = 11, S_CLOCK = 8, S_PC = 9;
+double tokV[3] = {-1, -1, -1};          // токены: сегодня, 7 дней, всё время
+long tokSince = 0;
+const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "PIP", "CLOCK", "PC", "TOKENS"};
 unsigned long toastUntil = 0;
 int  batLvl = 0;
 bool batChg = false;
@@ -663,6 +665,7 @@ void render() {
     case 7:  renderPip(); break;
     case 8:  renderClock(); break;
     case 9:  renderPc(); break;
+    case 10: renderTokens(); break;
     default: cv.fillScreen(C_BG); drawRing(64, 72); drawRight(130); break;
   }
   if (demo && sessionUsed >= 0) {
@@ -834,6 +837,8 @@ void applyUsage(JsonDocument& doc) {
   applyConfig(doc["cfg"]);
   applyClaude(doc["claude"]);
   applyPc(doc["pc"]);
+  JsonArray tok = doc["tok"];
+  if (tok.size() == 4) { for (int i = 0; i < 3; i++) tokV[i] = tok[i].as<double>(); tokSince = tok[3]; }
   applyUac(doc["uac"]);
   bool beeped = evOpen[EV_WAIT] && millis() - evAt[EV_WAIT] < 200;
   if (applyAsk(doc["ask"]) && !beeped) openSignal(EV_WAIT);   // следующий вопрос, пока ждали ответа на прошлый
@@ -1030,6 +1035,7 @@ void handleSerial() {
   if (handleUsb(k, false)) return;
   if (k == 'S') screenshot();
   else if (k >= '0' && k <= '9') setStyle(k - '0');
+  else if (k == 'T') setStyle(10);
   else if (k == 'W') setupPortal();
   else if (k == 'R') netNow = true;
   else if (k == 'K') readPairKey();

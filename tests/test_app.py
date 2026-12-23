@@ -180,7 +180,32 @@ class TestProjects(unittest.TestCase):
             h.write(line("3", 10, "C:\\w\\shop"))
         p.scan()
         self.assertEqual(p.summary()["week"]["projects"][0], ["shop", 120, 2000])
-        self.assertNotIn("секрет", repr(p.items))
+        self.assertNotIn("секрет", "".join(p.db.iterdump()))
+        self.assertEqual(p.totals()[:3], [135, 135, 135])
+
+    def test_all_time_survives_deleted_logs(self):
+        root, db = Path(TMP.name) / "logs2", Path(TMP.name) / "tokens.db"
+        root.mkdir()
+        old = {"type": "assistant", "timestamp": "2026-01-05T10:00:00Z", "cwd": "C:/w/old", "message": {"id": "o", "model": "m", "usage": {"input_tokens": 7}}}
+        (root / "a.jsonl").write_text(json.dumps(old) + "\n", "utf-8")
+        p = projects.Projects(root, db)
+        self.assertIsNone(p.totals())                      # журналы ещё не прочитаны
+        p.scan()
+        p.db.close()
+        (root / "a.jsonl").unlink()
+        p = projects.Projects(root, db)
+        self.addCleanup(p.db.close)
+        p.scan()
+        self.assertEqual(p.totals()[:3], [0, 0, 7])
+        self.assertEqual((p.summary()["all"]["projects"], p.summary()["week"]["projects"]), ([["old", 7, 0]], []))
+
+    def test_new_screen_is_turned_on_once(self):
+        f = Path(TMP.name) / "scr.json"
+        f.write_text('{"screens": 5}', "utf-8")
+        s = config.Settings(f)
+        self.assertEqual(s["screens"], 5 | 1024)
+        s.update({"screens": 5})
+        self.assertEqual(config.Settings(f)["screens"], 5)
 
 
 class TestUpdates(unittest.TestCase):

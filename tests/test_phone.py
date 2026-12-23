@@ -632,7 +632,7 @@ class TestPhoneWeb(unittest.TestCase):
             with self.m.history.lock, self.m.history.db:
                 self.m.history.db.execute("DELETE FROM samples")
         d = self.op("projects")
-        self.assertEqual((set(d), set(d["week"]), set(d["today"])), ({"week", "today"}, {"projects", "models"}, {"projects", "models"}))
+        self.assertEqual((set(d), set(d["week"]), set(d["today"]), set(d["all"])), ({"week", "today", "all", "since"}, *[{"projects", "models", "total"}] * 3))
 
     def test_settings(self):
         self.turn_on()

@@ -46,7 +46,8 @@ SCHEMA = {
     "quiet_to":      (8,      (0, 23)),
     "offline":       ("off",  ("off", "clock")),
     "motion_wake":   (True,   bool),
-    "screens":       (1023,   (1, 1023)),     # какие экраны листаются, по биту на экран
+    "screens":       (2047,   (1, 2047)),     # какие экраны листаются, по биту на экран
+    "screens_known": (11,     (11, 11)),      # сколько экранов было, когда настройки сохраняли: новые включаем сами
     "pc_items":      (31,     (1, 31)),       # видеокарта, её температура и память, процессор, ОЗУ
     "pip_set":       ("mix",  ("mix", "seed", "wheel", "jar")),   # сценки Пипа: классика, семечка, колесо, банка
     "party_sec":     (10,     (3, 600)),      # сколько Пип радуется, потом засыпает
@@ -90,6 +91,8 @@ class Settings:
         try:
             saved = json.loads(path.read_text("utf-8"))
             self.values.update({k: v for k, v in saved.items() if k in SCHEMA and _valid(SCHEMA[k][1], v)})
+            if "screens" in saved and "screens_known" not in saved:
+                self.values["screens"] |= 1 << 10      # экран «Токены» появился в 4.0
         except FileNotFoundError:
             pass
         except (OSError, ValueError, AttributeError) as e:
