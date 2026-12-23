@@ -19,8 +19,8 @@ String htmlEsc(const String& s) {
 }
 
 const char PAGE_HEAD[] PROGMEM = R"(<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LimitStick</title>
-<style>body{font:17px/1.5 system-ui,sans-serif;background:#0e1015;color:#f2efea;margin:0;padding:28px 20px;max-width:420px;margin:auto}h1{font-size:24px;margin:0 0 6px}p{color:#9aa0ad;margin:0 0 20px}label{display:block;margin:16px 0 5px}
-input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #343b49;background:#161920;color:inherit}button{background:#e08562;color:#1a0f0a;border:0;font-weight:650;margin-top:22px}</style></head><body>)";
+<style>body{font:17px/1.5 system-ui,sans-serif;background:#140e0a;color:#fcefdc;margin:0;padding:28px 20px;max-width:420px;margin:auto}h1{font-size:24px;margin:0 0 6px}p{color:#a08a76;margin:0 0 20px}label{display:block;margin:16px 0 5px}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #43352a;background:#211812;color:inherit}button{background:#eba45a;color:#23150d;border:0;font-weight:650;margin-top:22px}</style></head><body>)";
 
 void setupPortal() {
   portalActive = true;
@@ -79,13 +79,13 @@ void setupPortal() {
     M5.update();
     dns.processNextRequest();
     web.handleClient();
-    if (M5.BtnPWR.wasClicked()) shutdown("bye!");
+    if (M5.BtnPWR.wasClicked()) shutdown(L("Пока!", "Bye!"));
     char k = serialKey();
     if (k == 'S') screenshot();
     if (M5.BtnA.wasClicked() || k == 'X') ESP.restart();   // отмена
     bool joined = WiFi.softAPgetStationNum() > 0;
     if (joined) { if (millis() - started > 60000) started = millis() - 60000; }
-    if (millis() - started > 300000) shutdown("setup timeout");
+    if (millis() - started > 300000) shutdown(L("Время вышло", "Timed out"));
 
     if (want) {
       want = false;

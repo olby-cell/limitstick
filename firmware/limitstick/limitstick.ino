@@ -1,13 +1,14 @@
-// LimitStick v3 — M5StickC Plus2
+// LimitStick — M5StickC Plus2
 // Плата: M5StickCPlus2. Библиотеки: M5Unified, ArduinoJson, U8g2
 //
-// Кнопка A (большая, M5)   — следующий экран (запоминается); держать 2 сек — настройка Wi-Fi
-// Кнопка B (сбоку)         — обновить сейчас; держать 1 сек — перевернуть экран
-// Кнопка питания           — выключить или включить стик
-// Любая кнопка будит экран и закрывает сообщение.
+// Нижняя боковая кнопка    — следующий экран, в меню вниз
+// Верхняя боковая кнопка   — предыдущий экран, в меню вверх (меняются местами при перевороте)
+// M5                       — обновить, в меню выбрать; держать — открыть меню
+// Обе боковые вместе       — на уровень назад
+// Кнопка питания, держать  — выключить, с отсчётом 3-2-1
+// Первое нажатие на погасший экран или сигнал только будит и закрывает его.
 //
-// Wi-Fi настраивается с телефона (portal.h), компьютер стик находит сам.
-// Яркость, звук, тихие часы и поведение без компьютера задаются в панели на компьютере.
+// Файлы: pip.h — персонаж, screens.h — экраны, sound.h — сигналы, menu.h — меню, portal.h — Wi-Fi с телефона.
 
 #include <M5Unified.h>
 #include <U8g2lib.h>   // только шрифт с кириллицей
@@ -17,15 +18,16 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.0";
+const char* FW = "3.1";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
-constexpr uint32_t C_BG     = 0x0B0D12;
-constexpr uint32_t C_TRACK  = 0x1C212B;
-constexpr uint32_t C_TEXT   = 0xF2EFEA;
-constexpr uint32_t C_DIM    = 0x7A8190;
-constexpr uint32_t C_ACCENT = 0xD97757;  // тёплый терракотовый
+constexpr uint32_t C_BG     = 0x140E0A;
+constexpr uint32_t C_TRACK  = 0x32261C;
+constexpr uint32_t C_CARD   = 0x211812;
+constexpr uint32_t C_TEXT   = 0xFCEFDC;
+constexpr uint32_t C_DIM    = 0xA08A76;
+constexpr uint32_t C_ACCENT = 0xEBA45A;  // цвет Пипа
 constexpr uint32_t C_GREEN  = 0x3DDC97;
 constexpr uint32_t C_AMBER  = 0xFFB547;
 constexpr uint32_t C_RED    = 0xFF5A5F;
@@ -46,15 +48,37 @@ String err = "";
 
 // настройки из панели (запоминаются в стике)
 int  cfgBri = 90, cfgDim = 45, cfgVol = 80, cfgW1 = 20, cfgW2 = 10;
-bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true;
+bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true;
+int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
+String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
+
+// чем занят Claude
+enum { CL_IDLE, CL_WORK, CL_WAIT, CL_DONE };
+int  clSt = CL_IDLE;
+long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1;
+unsigned long clAt = 0;
+String clProject;
+bool clRepeat = false;
+
+// нагрузка компьютера
+const int PC_HIST = 60;
+float pcV[8] = {-1, -1, 0, 0, -1, -1, 0, 0};
+uint8_t pcHist[5][PC_HIST] = {};
+int  pcHead = 0;
+bool pcReady = false;
+int pcPct(int i) {                    // видеокарта, температура, видеопамять, процессор, память
+  float v = i == 0 ? pcV[0] : i == 1 ? pcV[1] : i == 2 ? (pcV[3] > 0 ? pcV[2] / pcV[3] * 100 : 0) : i == 3 ? pcV[4] : pcV[5];
+  return constrain((int)roundf(v), 0, 100);
+}
 
 // экран
+unsigned long pwrSince = 0;           // когда нажали кнопку питания
 float shownLeft = 0, shownWeek = 0, starAngle = 0;
-bool flipped = false, dimmed = false;
+bool flipped = false, swapSides = false, dimmed = false;
 uint32_t frame = 0;
 int style = 0;
-const int STYLES = 9;
-const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "LUMI", "CLOCK"};
+const int STYLES = 10, S_CLOCK = 8, S_PC = 9;
+const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "PIP", "CLOCK", "PC"};
 unsigned long toastUntil = 0;
 int  batLvl = 0;
 bool batChg = false;
@@ -69,6 +93,9 @@ bool everOnline = false;
 
 void shutdown(const char* why);
 void screenshot();
+void storeConfig();
+void setupPortal();
+const char* L(const char* ru, const char* en) { return cfgRu ? ru : en; }
 void tone(int hz, int ms) { if (cfgVol > 0 && !cfgQuiet) M5.Speaker.tone(hz, ms); }
 void wakeScreen() { lastInput = millis(); if (dimmed) { dimmed = false; M5.Display.setBrightness(cfgBri); } }
 char serialKey() { return Serial.available() ? Serial.read() : 0; }
@@ -244,17 +271,7 @@ void drawRight(int x0) {
   }
 }
 
-void drawWaiting() {
-  starAngle += 0.08f;
-  sparkle(120, 55, 18 + 3 * sinf(frame * 0.1f), starAngle, C_ACCENT);
-  cv.setFont(&fonts::Font2);
-  cv.setTextDatum(middle_center);
-  cv.setTextColor(err.length() ? C_RED : C_DIM);
-  cv.drawString(err.length() ? err : "connecting...", 120, 92);
-  if (err == "pc offline") { cv.setFont(&fonts::Font0); cv.setTextColor(C_DIM); cv.drawString("start the app on your PC", 120, 110); }
-  drawBattery(238, 5);
-}
-
+void drawWaiting();       // ниже, рисует Пипа
 
 // ---------- общие данные для стилей ----------
 long sessLeftSec() { long n = nowSec(); return sessionReset > n ? sessionReset - n : 0; }
@@ -521,13 +538,21 @@ bool discoverServer() {
 
 int httpGet(String& body) {
   if (!serverUrl.length()) return -1;
+  xSemaphoreTake(netMux, portMAX_DELAY);
+  String set = pendingSet;
+  xSemaphoreGive(netMux);
   HTTPClient http;
   http.setConnectTimeout(1500);
   http.setTimeout(4000);
   if (!http.begin(serverUrl + "?fw=" + FW + "&bat=" + batLvl + "&chg=" + (batChg ? 1 : 0) + "&rssi=" + WiFi.RSSI() +
-                  "&scr=" + STYLE_NAMES[style])) return -1;
+                  "&scr=" + STYLE_NAMES[style] + "&pc=1" + (set.length() ? "&set=" + set : String()))) return -1;
   int code = http.GET();
-  if (code == 200) body = http.getString();
+  if (code == 200) {
+    body = http.getString();
+    xSemaphoreTake(netMux, portMAX_DELAY);
+    if (pendingSet == set) pendingSet = "";     // приложение запомнило
+    xSemaphoreGive(netMux);
+  }
   http.end();
   return code;
 }
@@ -537,7 +562,7 @@ void netTask(void*) {
   bool ok = false;
   for (;;) {
     delay(50);
-    if (portalActive || !(netNow || !last || millis() - last > (ok ? 15000UL : 2000UL))) continue;
+    if (portalActive || !(netNow || !last || millis() - last > (!ok || clSt == CL_WORK || clSt == CL_WAIT || style == S_PC ? 2000UL : 4000UL))) continue;
     netBusy = true;
     netNow = false;
     String body;
@@ -562,19 +587,47 @@ void netTask(void*) {
 }
 
 #include "screens.h"
+#include "sound.h"
+#include "menu.h"
+
+bool evOpen[EVENTS] = {};             // сигнал на экране, пока не ответили или не нажали кнопку
+unsigned long evAt[EVENTS] = {}, evBeep[EVENTS] = {};
+
+void openSignal(int ev) {
+  evOpen[ev] = true;
+  evAt[ev] = evBeep[ev] = millis();
+  fireSignal(ev);
+}
+
+void drawPowerOff() {
+  if (!M5.BtnPWR.isPressed() || !M5.BtnPWR.pressedFor(700) || M5.BtnB.isPressed()) return;
+  int left = 3 - (int)(millis() - pwrSince) / 1000;
+  cv.fillRoundRect(40, 32, 160, 72, 12, C_CARD);
+  cv.drawRoundRect(40, 32, 160, 72, 12, C_ACCENT);
+  cv.setTextSize(1);
+  cv.setTextDatum(middle_center);
+  cv.setFont(&FONT_CYR);
+  cv.setTextColor(C_TEXT);
+  cv.drawString(L("Выключаю", "Power off"), 120, 50);
+  cv.setFont(&fonts::FreeSansBold18pt7b);
+  cv.setTextColor(C_ACCENT);
+  cv.drawString(String(max(1, left)), 120, 80);
+}
 
 void render() {
+  if (menuPage) { renderMenu(); drawPowerOff(); cv.pushSprite(0, 0); frame++; return; }
   bool night = offlineSince && cfgClock && everOnline && millis() - offlineSince > 20000;
   if (sessionUsed < 0) { cv.fillScreen(C_BG); drawWaiting(); }
-  else switch (night ? 8 : style) {
+  else switch (night ? S_CLOCK : style) {
     case 1:  renderTerminal(); break;
     case 2:  renderBlock(); break;
     case 3:  renderCell(); break;
     case 4:  renderClassic(); break;
     case 5:  renderForecast(); break;
     case 6:  renderGraph(); break;
-    case 7:  renderPet(); break;
+    case 7:  renderPip(); break;
     case 8:  renderClock(); break;
+    case 9:  renderPc(); break;
     default: cv.fillScreen(C_BG); drawRing(64, 72); drawRight(130); break;
   }
   if (demo && sessionUsed >= 0) {
@@ -582,27 +635,60 @@ void render() {
     cv.setTextColor(C_BG, C_ACCENT); cv.drawString(" DEMO ", 240, 135); cv.setTextColor(C_TEXT);
   }
   drawOverlay();
-  drawToast();
+  if (evOpen[EV_WAIT]) drawSignal(true);
+  else if (evOpen[EV_DONE]) drawSignal(false);
+  else drawToast();
+  drawPowerOff();
   cv.pushSprite(0, 0);
   frame++;
 }
 
-void farewell(const char* why) {
-  M5.Display.setBrightness(90);
-  for (int i = 0; i < 30; i++) {           // короткая анимация прощания
+void centerText(const String& s, int y, uint32_t col) {
+  cv.setFont(&FONT_CYR);
+  cv.setTextSize(1);
+  cv.setTextDatum(middle_center);
+  cv.setTextColor(col);
+  cv.drawString(s, 120, y);
+}
+
+void drawWaiting() {
+  drawBattery(238, 5);
+  bool lost = err == "pc offline" || err == "no wifi";
+  drawPip(120, 48, 0.68f, lost ? PIP_LOST : PIP_CALM, 0.7f);
+  centerText(err == "no wifi" ? L("Нет Wi-Fi", "No Wi-Fi") : err == "pc offline" ? L("Не вижу компьютер", "Can't find the PC")
+             : err.length() ? L("Лимитов пока нет", "No limits yet") : L("Подключаюсь...", "Connecting..."), 100, C_TEXT);
+  cv.setFont(&FONT_SM);
+  cv.setTextColor(C_DIM);
+  if (err == "pc offline") cv.drawString(L("запустите LimitStick на нём", "start LimitStick on it"), 120, 121);
+  else if (err == "no wifi") cv.drawString(L("меню: держите M5", "menu: hold M5"), 120, 121);
+}
+
+void splash() {                              // включение
+  for (int i = 0; i < 40; i++, frame++) {
     cv.fillScreen(C_BG);
-    float t = i / 29.f;
-    sparkle(120, 55, 22 * (1 - t) + 2, starAngle += 0.25f, mix(C_ACCENT, C_BG, t));
-    cv.setFont(&fonts::Font2);
-    cv.setTextSize(1);
-    cv.setTextDatum(middle_center);
-    cv.setTextColor(mix(C_TEXT, C_BG, t));
-    cv.drawString(why, 120, 98);
+    float t = min(1.f, i / 14.f);
+    drawPip(120, 150 - 96 * t * (2 - t), 0.8f, i > 18 ? PIP_PARTY : PIP_CALM, t);
+    if (i > 10) centerText("LimitStick", 116, C_ACCENT);
     cv.pushSprite(0, 0);
+    delay(25);
+  }
+}
+
+void farewell(const char* why) {
+  M5.Display.setBrightness(cfgBri);
+  for (int i = 0; i < 34; i++, frame++) {
+    cv.fillScreen(C_BG);
+    drawPip(120, 54, 0.75f, PIP_SLEEP, shownLeft / 100);
+    drawZzz(160, 28);
+    centerText(why, 116, C_TEXT);
+    cv.pushSprite(0, 0);
+    if (i > 24) M5.Display.setBrightness(cfgBri * (34 - i) / 10);
     delay(33);
   }
   tone(1800, 60); delay(80); tone(1200, 90); delay(120);
   M5.Display.setBrightness(0);
+  unsigned long t = millis();                // выключаемся, когда кнопку отпустили, иначе стик включится снова
+  while (M5.BtnPWR.isPressed() && millis() - t < 4000) { M5.update(); delay(10); }
 }
 
 // полное выключение (кнопка питания)
@@ -614,19 +700,61 @@ void shutdown(const char* why) {
 #include "portal.h"
 
 // ---------- ответ компьютера ----------
+void storeConfig() {
+  prefs.putInt("bri", cfgBri);
+  prefs.putInt("dim", cfgDim);
+  prefs.putInt("vol", cfgVol);
+  prefs.putBool("clock", cfgClock);
+  prefs.putBool("ru", cfgRu);
+  prefs.putInt("scr", cfgScreens);
+  prefs.putInt("pcm", cfgPc);
+}
+
 void applyConfig(JsonObject c) {
-  if (c.isNull()) return;
-  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol;
-  bool clk = c["clock"] | cfgClock;
+  if (c.isNull() || pendingSet.length()) return;   // сначала приложение должно узнать о наших изменениях
   cfgQuiet = c["quiet"] | false;
   cfgMotion = c["motion"] | true;
   cfgWf = c["wf"] | true;
+  cfgHere = c["here"] | true;
   cfgW1 = c["w1"] | 20;
   cfgW2 = c["w2"] | 10;
-  if (bri != cfgBri) { cfgBri = bri; prefs.putInt("bri", bri); wakeScreen(); M5.Display.setBrightness(bri); }
-  if (dim != cfgDim) { cfgDim = dim; prefs.putInt("dim", dim); }
-  if (vol != cfgVol) { cfgVol = vol; prefs.putInt("vol", vol); M5.Speaker.setVolume(vol); }
-  if (clk != cfgClock) { cfgClock = clk; prefs.putBool("clock", clk); }
+  for (int e = 0; e < EVENTS; e++) {
+    JsonArray a = c[EV_KEY[e]];
+    if (a.size() == 5) sig[e] = {constrain(a[0].as<int>(), 0, SOUNDS - 1), a[1], a[2], a[3], a[4]};
+  }
+  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc;
+  bool clk = c["clock"] | cfgClock, ru = c["ru"] | cfgRu;
+  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu) return;
+  if (bri != cfgBri) { wakeScreen(); M5.Display.setBrightness(bri); }
+  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru;
+  storeConfig();
+  menuDirty = true;
+}
+
+void applyClaude(JsonObject c) {
+  if (c.isNull()) return;
+  String st = c["st"] | "idle";
+  clSt = st == "work" ? CL_WORK : st == "wait" ? CL_WAIT : st == "done" ? CL_DONE : CL_IDLE;
+  clSec = c["sec"] | 0L;
+  clAt = millis();
+  clProject = c["project"] | "";
+  clRepeat = c["repeat"] | false;
+  long w = c["wait_id"] | 0L, d = c["done_id"] | 0L;
+  if (clSt != CL_WAIT) evOpen[EV_WAIT] = false;
+  else if (w != lastWait) openSignal(EV_WAIT);
+  if (clSt != CL_DONE) evOpen[EV_DONE] = false;
+  else if (lastDone >= 0 && d != lastDone) openSignal(EV_DONE);
+  lastWait = w;
+  lastDone = d;
+}
+
+void applyPc(JsonArray a) {
+  if (a.size() != 8) return;
+  for (int i = 0; i < 8; i++) pcV[i] = a[i];
+  pcReady = pcV[4] >= 0;
+  if (!pcReady) return;
+  for (int i = 0; i < 5; i++) pcHist[i][pcHead] = pcPct(i);
+  pcHead = (pcHead + 1) % PC_HIST;
 }
 
 void applyUsage(JsonDocument& doc) {
@@ -635,18 +763,24 @@ void applyUsage(JsonDocument& doc) {
   demo = doc["demo"] | false;
   fetchedAtMs = millis();
   applyConfig(doc["cfg"]);
+  applyClaude(doc["claude"]);
+  applyPc(doc["pc"]);
 
   long ping = doc["ping"] | 0L, msg = doc["msg_id"] | 0L;
   if (lastPing >= 0 && ping != lastPing && ping > 0) {
-    overlay("I'm here!", "", C_ACCENT, 6000);
+    overlay(L("Я здесь!", "I'm here!"), "", C_ACCENT, 6000);
     if (cfgVol == 0) M5.Speaker.setVolume(120);           // «найти стик» слышно даже без звука
     for (int i = 0; i < 6; i++) { M5.Speaker.tone(i % 2 ? 3600 : 2600, 120); delay(150); }
     M5.Speaker.setVolume(cfgVol);
   }
   if (lastMsg >= 0 && msg != lastMsg && msg > 0) {
-    overlay("Message", doc["msg"] | "", C_ACCENT, 20000);
+    overlay(L("Сообщение", "Message"), doc["msg"] | "", C_ACCENT, 20000);
     tone(2800, 60); delay(90); tone(3400, 60);
   }
+  long test = doc["test_id"] | 0L;
+  if (lastTest >= 0 && test != lastTest && test > 0)
+    for (int e = 0; e < EVENTS; e++) if (doc["test"] == EV_KEY[e]) fireSignal(e, true);
+  lastTest = test;
   lastPing = ping;
   lastMsg = msg;
 
@@ -669,13 +803,13 @@ void applyUsage(JsonDocument& doc) {
 
   int left = 100 - sessionUsed;
   if (prevLeft >= 0) {
-    if (left - prevLeft >= 30) { overlay("Limit is back!", String(left) + "% available", C_GREEN, 8000); beepReset(); }
-    else if (prevLeft > cfgW2 && left <= cfgW2) { overlay(String(left) + "% left", "reset at " + clockStr(sessionReset), C_RED, 8000); beepLow(); }
-    else if (prevLeft > cfgW1 && left <= cfgW1) { overlay(String(left) + "% left", "reset at " + clockStr(sessionReset), C_AMBER, 6000); beepLow(); }
+    if (left - prevLeft >= 30) { overlay(L("Лимит вернулся!", "Limit is back!"), String(left) + L("% доступно", "% available"), C_GREEN, 8000); openSignal(EV_LIMIT); }
+    else if (prevLeft > cfgW2 && left <= cfgW2) { overlay(L("Осталось ", "Left: ") + String(left) + "%", L("сброс в ", "reset at ") + clockStr(sessionReset), C_RED, 8000); openSignal(EV_LIMIT); }
+    else if (prevLeft > cfgW1 && left <= cfgW1) { overlay(L("Осталось ", "Left: ") + String(left) + "%", L("сброс в ", "reset at ") + clockStr(sessionReset), C_AMBER, 6000); openSignal(EV_LIMIT); }
     else if (cfgWf && etaAt && sessionUsed >= 40 && sessionReset - etaAt >= 900 && abs(warnedReset - sessionReset) > 120) {
       warnedReset = sessionReset;
-      overlay("Slow down", "runs out at " + clockStr(etaAt), C_AMBER, 8000);
-      tone(1400, 120);
+      overlay(L("Помедленнее", "Slow down"), L("лимит кончится в ", "runs out at ") + clockStr(etaAt), C_AMBER, 8000);
+      openSignal(EV_LIMIT);
     }
   }
   prevLeft = left;
@@ -701,7 +835,8 @@ void handleNet() {
   }
 }
 
-// по USB: S — снимок экрана, R — обновить, N — следующий экран, 0..8 — выбрать экран, W — настройка Wi-Fi
+// по USB: S — снимок экрана, R — обновить, 0..9 — выбрать экран, W — настройка Wi-Fi,
+// M — меню, U и D — вверх и вниз, E — выбрать, B — назад
 void screenshot() {
   Serial.printf("\nSHOT %d %d\n", cv.width(), cv.height());
   Serial.write((const uint8_t*)cv.getBuffer(), cv.width() * cv.height() * 2);
@@ -712,6 +847,13 @@ void setStyle(int s) {
   style = s % STYLES;
   prefs.putInt("style", style);
   toastUntil = millis() + 1200;
+  netNow = true;
+}
+
+void stepStyle(int d) {                       // листаем только включённые экраны
+  int s = style;
+  do s = (s + d + STYLES) % STYLES; while (!(cfgScreens >> s & 1) && s != style);
+  setStyle(s);
 }
 
 void readBattery() {
@@ -728,6 +870,10 @@ void setup() {
   prefs.begin("climit", false);
   style = constrain((int)prefs.getInt("style", 0), 0, STYLES - 1);
   flipped = prefs.getBool("flip", false);
+  swapSides = prefs.getBool("swap", false);
+  cfgRu = prefs.getBool("ru", true);
+  cfgScreens = prefs.getInt("scr", cfgScreens);
+  cfgPc = prefs.getInt("pcm", cfgPc);
   serverUrl = prefs.getString("srv", "");
   cfgBri = prefs.getInt("bri", cfgBri);
   cfgDim = prefs.getInt("dim", cfgDim);
@@ -739,9 +885,11 @@ void setup() {
   M5.Speaker.setVolume(cfgVol);
   cv.setColorDepth(16);
   cv.createSprite(240, 135);
-  M5.BtnA.setHoldThresh(2000);
-  M5.BtnB.setHoldThresh(1000);
+  M5.BtnA.setHoldThresh(600);
+  M5.BtnB.setHoldThresh(600);
+  M5.BtnPWR.setHoldThresh(600);
   readBattery();
+  splash();
   lastInput = millis();
 
   netMux = xSemaphoreCreateMutex();
@@ -751,32 +899,68 @@ void setup() {
   xTaskCreatePinnedToCore(netTask, "net", 8192, nullptr, 1, nullptr, 0);
 }
 
+void handleButtons() {
+  auto& a = M5.BtnA; auto& b = M5.BtnB; auto& p = M5.BtnPWR;
+  static bool swallow = false, chord = false;
+  if (p.wasPressed()) pwrSince = millis();
+  if (a.wasPressed() || b.wasPressed() || p.wasPressed()) {
+    bool alarm = false;
+    for (bool& o : evOpen) { alarm |= o; o = false; }
+    swallow = dimmed || ovUntil || alarm;       // это нажатие только будит экран или закрывает сигнал
+    if (alarm) playing = nullptr;
+    ovUntil = 0;
+    wakeScreen();
+  }
+  if (b.isPressed() && p.isPressed()) {         // обе боковые вместе
+    if (!chord && menuPage) { menuBack(); tone(2000, 18); }
+    chord = true;
+  }
+  if (p.isPressed() && !chord && millis() - pwrSince > 3000) shutdown(L("Пока!", "Bye!"));
+  if (!swallow && !chord) {
+    // при таком положении экрана нижней оказывается то одна, то другая боковая кнопка
+    bool bLower = flipped != swapSides;
+    bool down = bLower ? b.wasClicked() : p.wasClicked(), up = bLower ? p.wasClicked() : b.wasClicked();
+    if (menuPage) {
+      if (down) menuMove(1);
+      if (up) menuMove(-1);
+      if (a.wasClicked()) menuSelect();
+    } else {
+      if (down) { stepStyle(1); tone(3200, 18); }
+      if (up) { stepStyle(-1); tone(3200, 18); }
+      if (a.wasClicked()) { netNow = true; tone(2800, 18); }
+      if (a.wasHold()) { openMenu(MENU_MAIN); tone(2400, 30); }
+    }
+  }
+  if (!b.isPressed() && !p.isPressed() && !b.wasReleased() && !p.wasReleased()) chord = false;
+}
+
+void handleSerial() {
+  char k = serialKey();
+  if (k == 'S') screenshot();
+  else if (k >= '0' && k <= '9') setStyle(k - '0');
+  else if (k == 'W') setupPortal();
+  else if (k == 'R') netNow = true;
+  else if (k == 'M') openMenu(MENU_MAIN);
+  else if (menuPage && k == 'U') menuMove(-1);
+  else if (menuPage && k == 'D') menuMove(1);
+  else if (menuPage && k == 'E') menuSelect();
+  else if (menuPage && k == 'B') menuBack();
+}
+
 void loop() {
   M5.update();
   handleNet();
 
-  if (M5.BtnPWR.wasClicked()) shutdown("bye!");
-  static bool swallow = false;                  // нажатие, которое будит экран, больше ничего не делает
-  if (M5.BtnA.wasPressed() || M5.BtnB.wasPressed()) {
-    swallow = dimmed || ovUntil;
-    ovUntil = 0;
-    wakeScreen();
+  handleButtons();
+  handleSerial();
+  soundLoop();
+  for (int e = 0; e < EVENTS; e++) {            // повтор сигнала, пока человек не отозвался
+    if (!evOpen[e]) continue;
+    int rep = sig[e].repeat;
+    if (!rep && e != EV_WAIT && millis() - evAt[e] > 8000) evOpen[e] = false;
+    else if (rep && (e != EV_WAIT || clRepeat) && millis() - evBeep[e] > rep * 1000UL) { evBeep[e] = millis(); fireSignal(e); }
   }
-  if (M5.BtnA.wasHold()) setupPortal();
-  else if (M5.BtnA.wasClicked() && !swallow) { setStyle(style + 1); tone(3200, 25); }
-  if (M5.BtnB.wasHold()) {
-    flipped = !flipped;
-    prefs.putBool("flip", flipped);
-    M5.Display.setRotation(flipped ? 3 : 1);
-    tone(2000, 40);
-  } else if (M5.BtnB.wasClicked() && !swallow) { netNow = true; tone(2800, 20); }
-
-  char k = serialKey();
-  if (k == 'S') screenshot();
-  else if (k == 'N') setStyle(style + 1);
-  else if (k >= '0' && k <= '8') setStyle(k - '0');
-  else if (k == 'W') setupPortal();
-  else if (k == 'R') netNow = true;
+  if (menuPage && millis() - lastInput > 60000) menuPage = MENU_OFF;
 
   static unsigned long lastBat = 0, lastMove = 0;
   if (millis() - lastBat > 5000) { lastBat = millis(); readBattery(); }
@@ -797,7 +981,7 @@ void loop() {
   // без компьютера выключаемся, если в панели не выбраны часы
   unsigned long grace = everOnline ? 20000 : 40000;
   if (offlineSince && !(cfgClock && everOnline) && millis() - offlineSince > grace)
-    shutdown(err == "no wifi" ? "no wifi, bye" : "PC off, bye");
+    shutdown(err == "no wifi" ? L("Нет Wi-Fi", "No Wi-Fi") : L("Компьютер выключен", "PC is off"));
 
   if (sessionUsed >= 0) {                       // плавная анимация чисел
     shownLeft += ((100 - sessionUsed) - shownLeft) * 0.12f;
