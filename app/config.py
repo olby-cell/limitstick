@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.5"
+VERSION = "3.6"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -49,7 +49,7 @@ SCHEMA = {
 }
 # сигналы: свой набор настроек для каждого события
 SOUNDS = ("off", "double", "triple", "squeak", "melody", "bells", "rise", "drop")
-for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("limit", "bells", 0), ("uac", "triple", 10)):
+for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("limit", "bells", 0), ("uac", "triple", 10), ("bg", "drop", 0)):
     SCHEMA.update({
         _ev + "_sound":  (_sound,  SOUNDS),
         _ev + "_vol":    (100,     (5, 100)),     # % от общей громкости
@@ -59,7 +59,7 @@ for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("li
     })
 # это можно менять кнопками стика; ключ и источник данных по сети не меняются
 STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "stop_when_here", "lang"} | {
-    k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit", "uac")}
+    k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit", "uac", "bg")}
 
 
 def _valid(rule, value):

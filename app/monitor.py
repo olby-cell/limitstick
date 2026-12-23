@@ -219,7 +219,7 @@ class Monitor:
                        "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "ru": s["lang"] == "ru",
                        "scr": s["screens"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
                        "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit"),
-                       "uac": self.signal("uac")}}
+                       "uac": self.signal("uac"), "bg": self.signal("bg")}}
         if ask := self.approvals.current():
             out["ask"] = ask
         if want_pc:

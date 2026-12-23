@@ -117,6 +117,16 @@ void renderGraph() {
 }
 
 // ---------- PIP ----------
+void drawGear(int cx, int cy, int r) {          // шестерёнка: работа идёт в фоне
+  float a = frame * 0.05f;
+  for (int i = 0; i < 8; i++) {
+    float b = a + i * PI / 4;
+    cv.drawWideLine(cx, cy, cx + cosf(b) * r, cy + sinf(b) * r, 1.6f, C_ACCENT);
+  }
+  cv.fillCircle(cx, cy, r - 3, C_ACCENT);
+  cv.fillCircle(cx, cy, r / 3, C_BG);
+}
+
 void renderPip() {
   cv.fillScreen(C_BG);
   drawBattery(234, 5);
@@ -132,6 +142,7 @@ void renderPip() {
     cv.fillEllipse(62, 125, 40, 4, C_TRACK);
     drawPip(62, 78 - hop, 0.88f, mood, left / 100);
     if (sleep) drawZzz(102, 34);
+    else if (clSt == CL_BG && !lost) drawGear(17, 20, 11);
   }
   long sec = clSec + (millis() - clAt) / 1000;
   static const char* RU[4][2] = {{"Щёки полные!", "Что грызём?"}, {"Запас есть", "Идём ровно"}, {"Щёки худеют", "Экономим?"}, {"Почти пусто!", "Крошки..."}};
@@ -140,7 +151,7 @@ void renderPip() {
   char t[12];
   snprintf(t, sizeof(t), "%ld:%02ld", sec / 60, sec % 60);
   String line = lost ? L("Где компьютер?", "Where's my PC?") : sleep ? L("Сплю до ", "Asleep till ") + clockStr(sessionReset)
-              : run ? L("Работаем ", "Working ") + String(t) : clSt == CL_DONE ? L("Готово!", "Done!") : (cfgRu ? RU : EN)[lv][say];
+              : run ? L("Работаем ", "Working ") + String(t) : clSt == CL_BG ? L("В фоне ", "Background ") + String(t) : clSt == CL_DONE ? L("Готово!", "Done!") : (cfgRu ? RU : EN)[lv][say];
   cv.setTextSize(1);
   cv.fillRoundRect(130, 22, 106, 24, 8, C_TRACK);
   cv.fillTriangle(131, 32, 131, 40, 123, 41, C_TRACK);
@@ -300,6 +311,24 @@ String fitLine(String s, int width) {
     s.remove(n);
   }
   return s;
+}
+
+void drawBackground() {
+  cv.fillScreen(C_BG);
+  drawBattery(236, 4, C_TEXT, C_DIM, false);
+  drawPip(62, 78, 0.82f, PIP_CALM, shownLeft / 100);
+  drawGear(17, 20, 11);
+  cv.setTextSize(1);
+  cv.setFont(&FONT_CYR);
+  cv.setTextDatum(middle_left);
+  cv.setTextColor(C_ACCENT);
+  cv.drawString(L("Работаю", "Working"), 134, 38);
+  cv.drawString(L("в фоне", "in the"), 134, 60);
+  if (!cfgRu) cv.drawString("background", 134, 82);
+  cv.setFont(&FONT_SM);
+  cv.setTextColor(C_DIM);
+  cv.drawString(L("ответ уже готов", "the reply is ready"), 134, cfgRu ? 84 : 102);
+  cv.drawString(L("задач: ", "tasks: ") + String(clBg), 134, cfgRu ? 100 : 117);
 }
 
 void drawUac() {

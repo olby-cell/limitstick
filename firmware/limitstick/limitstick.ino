@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.5";
+const char* FW = "3.6";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -54,9 +54,9 @@ int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на �
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
 // чем занят Claude
-enum { CL_IDLE, CL_WORK, CL_WAIT, CL_DONE };
-int  clSt = CL_IDLE;
-long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1, lastUac = -1;
+enum { CL_IDLE, CL_WORK, CL_WAIT, CL_DONE, CL_BG };
+int  clSt = CL_IDLE, clBg = 0;
+long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1, lastUac = -1, lastBg = -1;
 unsigned long clAt = 0;
 String clProject;
 bool clRepeat = false;
@@ -669,6 +669,7 @@ void render() {
   drawOverlay();
   if (evOpen[EV_WAIT]) drawSignal(true);
   else if (evOpen[EV_DONE]) drawSignal(false);
+  else if (evOpen[EV_BG]) drawBackground();
   else drawToast();
   drawPowerOff();
   cv.pushSprite(0, 0);
@@ -775,7 +776,8 @@ void applyConfig(JsonObject c) {
 void applyClaude(JsonObject c) {
   if (c.isNull()) return;
   String st = c["st"] | "idle";
-  clSt = st == "work" ? CL_WORK : st == "wait" ? CL_WAIT : st == "done" ? CL_DONE : CL_IDLE;
+  clSt = st == "work" ? CL_WORK : st == "wait" ? CL_WAIT : st == "done" ? CL_DONE : st == "bg" ? CL_BG : CL_IDLE;
+  clBg = c["bg"] | 0;
   clSec = c["sec"] | 0L;
   clAt = millis();
   clProject = c["project"] | "";
@@ -785,6 +787,10 @@ void applyClaude(JsonObject c) {
   else if (w != lastWait) openSignal(EV_WAIT);
   if (clSt != CL_DONE) evOpen[EV_DONE] = false;
   else if (lastDone >= 0 && d != lastDone) openSignal(EV_DONE);
+  long g = c["bg_id"] | 0L;
+  if (clSt != CL_BG) evOpen[EV_BG] = false;
+  else if (lastBg >= 0 && g != lastBg) openSignal(EV_BG);
+  lastBg = g;
   lastWait = w;
   lastDone = d;
 }

@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "claude_settings"})
             return self._send(200, {"ok": True})
         if path == "/api/stick/test":
-            if body.get("ev") not in ("wait", "done", "limit", "uac"):
+            if body.get("ev") not in ("wait", "done", "limit", "uac", "bg"):
                 return self._send(400, {"error": "bad_value"})
             m.test = {"id": m.test["id"] + 1, "ev": body["ev"]}
             return self._send(200, {"ok": True})

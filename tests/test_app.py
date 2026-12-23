@@ -262,6 +262,22 @@ class TestClaude(unittest.TestCase):
         self.ev("SessionEnd", 23, sid="c")
         self.assertEqual(self.st(24)["st"], "work")
 
+    def test_background_work(self):
+        run = [{"id": "1", "type": "shell", "status": "running", "description": "секрет"}]
+        self.ev("UserPromptSubmit", 0)
+        self.ev("Stop", 60, background_tasks=run)
+        s = self.st(70)
+        self.assertEqual((s["st"], s["bg"], s["bg_id"], s["done_id"], s["sec"]), ("bg", 1, 1, 0, 70))
+        self.assertNotIn("секрет", repr(self.c.sessions))
+        self.ev("UserPromptSubmit", 100)                      # короткий вопрос, пока фон идёт: второй раз не шумим
+        self.ev("Stop", 105, background_tasks=run + [{"status": "completed"}])
+        self.assertEqual((self.st(106)["st"], self.st(106)["bg"], self.st(106)["bg_id"]), ("bg", 1, 1))
+        self.ev("PreToolUse", 300, tool_name="Read")          # фон закончился, Claude проснулся
+        self.assertEqual(self.st(301)["st"], "work")
+        self.ev("Stop", 304, background_tasks=[])
+        s = self.st(305)
+        self.assertEqual((s["st"], s["done_id"], s["sec"]), ("done", 1, 304))
+
     def test_connect_keeps_foreign_settings(self):
         old = claude.SETTINGS
         claude.SETTINGS = Path(TMP.name) / "cc" / "settings.json"
@@ -321,7 +337,7 @@ class TestWeb(unittest.TestCase):
         d = json.loads(b)
         self.assertEqual((code, d["ok"], d["session_used"]), (200, True, 25))
         self.assertEqual(self.m.dashboard()["stick"]["bat"], 77)
-        self.assertLess(len(b), 2300)
+        self.assertLess(len(b), 2500)
 
     def test_foreign_requests_refused(self):
         self.assertEqual(self.call("/api/state", Host="evil.example")[0], 403)

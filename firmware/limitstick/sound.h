@@ -15,10 +15,10 @@ const Note N_RISE[]    = {{1047, 90}, {1319, 90}, {1568, 90}, {2093, 180}, {0, 0
 const Note N_DROP[]    = {{2200, 30}, {1500, 60}, {0, 0}};
 const Note* const MELODIES[SOUNDS] = {nullptr, N_DOUBLE, N_TRIPLE, N_SQUEAK, N_MELODY, N_BELLS, N_RISE, N_DROP};
 
-enum { EV_WAIT, EV_DONE, EV_LIMIT, EV_UAC, EVENTS };
-const char* EV_KEY[EVENTS] = {"wait", "done", "limit", "uac"};
+enum { EV_WAIT, EV_DONE, EV_LIMIT, EV_UAC, EV_BG, EVENTS };
+const char* EV_KEY[EVENTS] = {"wait", "done", "limit", "uac", "bg"};
 struct Signal { int sound, vol, screen, repeat, night; };
-Signal sig[EVENTS] = {{1, 100, 1, 10, 0}, {4, 100, 1, 0, 0}, {5, 100, 1, 0, 0}, {2, 100, 1, 10, 0}};
+Signal sig[EVENTS] = {{1, 100, 1, 10, 0}, {4, 100, 1, 0, 0}, {5, 100, 1, 0, 0}, {2, 100, 1, 10, 0}, {7, 100, 1, 0, 0}};
 
 const Note* playing = nullptr;
 unsigned long nextNote = 0;

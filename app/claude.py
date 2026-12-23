@@ -1,4 +1,4 @@
-"""Чем занят Claude Code: работает, ждёт ответа или закончил. Источник — официальные hooks.
+"""Чем занят Claude Code: работает, ждёт ответа, оставил работу в фоне или закончил. Источник — официальные hooks.
 
 Документация: https://code.claude.com/docs/en/hooks
 Храним только номер сессии, имя папки и состояние. Текст запросов и команд не сохраняется.
@@ -26,6 +26,13 @@ EVENTS = {
 WORK_TTL, WAIT_TTL, DONE_TTL = 3 * 3600, 3600, 600
 
 
+def background(d):
+    """Сколько фоновых задач ещё идёт. Берём только количество, описания задач не нужны."""
+    tasks = d.get("background_tasks")
+    over = ("completed", "failed", "killed", "stopped", "cancelled", "canceled", "done", "error")
+    return sum(isinstance(t, dict) and str(t.get("status", "running")).lower() not in over for t in tasks) if isinstance(tasks, list) else 0
+
+
 def idle_seconds():
     """Сколько секунд никто не трогал клавиатуру и мышь."""
     class Info(ctypes.Structure):
@@ -42,7 +49,7 @@ class ClaudeState:
         self.idle = idle
         self.lock = threading.Lock()
         self.sessions = {}     # номер сессии -> {st, since, started, project, waits: {агент: (время, инструмент)}}
-        self.wait_id = self.done_id = 0
+        self.wait_id = self.done_id = self.bg_id = 0
         self.last_seen = 0
         self.on_answer = lambda sid, agent=None: None   # вопрос снят
 
@@ -82,9 +89,16 @@ class ClaudeState:
                 if not s["waits"] and s["st"] != "work":
                     s.update(st="work", since=now)
             elif name in ("Stop", "StopFailure"):
-                if s["st"] != "done" and now - s["started"] >= self.settings["done_min"]:
+                bg, was = background(d), s.pop("bg_since", None)
+                long = now - s["started"] >= self.settings["done_min"]
+                if bg:                               # ответ готов, но работа ещё идёт
+                    if s["st"] != "bg" and (long or not was):
+                        self.bg_id += 1
+                    s.update(st="bg", since=now, bg=bg, bg_since=was or s["started"], waits={})
+                    return
+                if s["st"] != "done" and (long or was):   # после фоновой работы «готово» звучит всегда
                     self.done_id += 1
-                s.update(st="done", since=now, took=round(now - s["started"]), waits={})
+                s.update(st="done", since=now, took=round(now - (was or s["started"])), waits={})
             elif name == "Interrupt":
                 s.update(st="idle", since=now, waits={})
 
@@ -97,21 +111,23 @@ class ClaudeState:
 
     def summary(self, now=None):
         now = now or time.time()
-        if DEMO:  # работает 35 с, ждёт ответа 10 с, готово 15 с
+        if DEMO:  # работает 30 с, ждёт ответа 10 с, в фоне 8 с, готово 12 с
             n, t = divmod(int(now), 60)
-            st, sec = ("work", 160 + t) if t < 35 else ("wait", t - 35) if t < 45 else ("done", 205)
+            st, sec = ("work", 160 + t) if t < 30 else ("wait", t - 30) if t < 40 else ("bg", 160 + t) if t < 48 else ("done", 208)
             return {"st": st, "sec": sec, "project": "online-shop", "count": 1 if st != "done" else 0,
-                    "repeat": st == "wait", "wait_id": n + (t >= 35), "done_id": n + (t >= 45)}
-        ttl = {"work": WORK_TTL, "wait": WAIT_TTL, "done": DONE_TTL, "idle": 0}
+                    "repeat": st == "wait", "wait_id": n + (t >= 30), "bg_id": n + (t >= 40),
+                    "done_id": n + (t >= 48), "bg": int(st == "bg")}
+        ttl = {"work": WORK_TTL, "wait": WAIT_TTL, "bg": WORK_TTL, "done": DONE_TTL, "idle": 0}
         with self.lock:
             for k in [k for k, s in self.sessions.items() if now - s["touch"] > WORK_TTL]:
                 del self.sessions[k]
             live = [s for s in self.sessions.values() if now - s["touch"] < ttl[s["st"]]]
-            best = min(live, key=lambda s: (("wait", "work", "done").index(s["st"]), -s["since"]), default=None)
-            out = {"st": best["st"] if best else "idle", "wait_id": self.wait_id, "done_id": self.done_id, "repeat": False,
+            best = min(live, key=lambda s: (("wait", "work", "bg", "done").index(s["st"]), -s["since"]), default=None)
+            out = {"st": best["st"] if best else "idle", "wait_id": self.wait_id, "done_id": self.done_id,
+                   "bg_id": self.bg_id, "bg": sum(s["bg"] for s in live if s["st"] == "bg"), "repeat": False,
                    "sec": 0, "project": "", "count": sum(s["st"] in ("work", "wait") for s in live)}
             if best:
-                start = best["started"] if best["st"] == "work" else best["since"]
+                start = {"work": best["started"], "bg": best.get("bg_since")}.get(best["st"]) or best["since"]
                 out.update(project=best["project"], sec=best.get("took", 0) if best["st"] == "done" else int(now - start))
             waiting = [s["since"] for s in live if s["st"] == "wait"]
         if waiting:
