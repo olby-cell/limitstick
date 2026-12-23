@@ -1,0 +1,57 @@
+name: Phone page / Страница для телефона
+description: Tell us how the phone page works on your phone. Расскажите, как страница работает на вашем телефоне.
+labels: [phone]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Don't post the page link, the QR code or your session key.** Anyone on your network who has the link can open the page. If you posted it by mistake, replace the link in **Settings → Phone**.
+
+        **Не публикуйте ссылку на страницу, QR-код и session key.** Любой в вашей сети, у кого есть ссылка, может открыть страницу. Если вы случайно её опубликовали, замените ссылку в разделе **«Настройки» → «Телефон»**.
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and system version / Телефон и версия системы
+      placeholder: "Pixel 8, Android 16"
+    validations: { required: true }
+  - type: input
+    id: browser
+    attributes:
+      label: Browser / Браузер
+      placeholder: "Chrome, Safari, Firefox"
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: LimitStick version / Версия LimitStick
+      placeholder: "4.0"
+    validations: { required: true }
+  - type: dropdown
+    id: camera
+    attributes:
+      label: Did the camera open the link from the QR code? / Камера открыла ссылку из QR-кода?
+      options: [It did / Да, It did not / Нет, Not tried / Ещё не проверено]
+    validations: { required: true }
+  - type: dropdown
+    id: load
+    attributes:
+      label: Did the page load and show the limits? / Страница загрузилась и показала лимиты?
+      options: [It did / Да, Page opened without limits / Страница открылась без лимитов, Page did not open / Страница не открылась]
+    validations: { required: true }
+  - type: dropdown
+    id: icon
+    attributes:
+      label: Did the home screen icon work after you closed and reopened the page? / Значок на главном экране сработал после закрытия и повторного открытия страницы?
+      options: [It did / Да, It did not / Нет, Not tried / Ещё не проверено]
+    validations: { required: true }
+  - type: textarea
+    id: message
+    attributes:
+      label: What did the page say? / Что было написано на странице?
+      description: Copy the message, but not the address. Скопируйте сообщение, но не адрес страницы.
+      placeholder: "Can't reach the computer / Нет связи с компьютером"
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot, optional / Снимок экрана, если хотите
+      description: Crop out the address bar, it contains the link. Обрежьте адресную строку, в ней видна ссылка.

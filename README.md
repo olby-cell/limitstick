@@ -12,6 +12,8 @@
 
 Pip lives on an M5StickC Plus2, a pocket-sized screen with buttons. His cheeks are full while you have plenty of limit left and get thinner as you use it. He runs in his wheel while Claude works, reaches for nuts while something runs in the background, and sleeps in a jar of seeds when there is nothing to do.
 
+<p align="center"><img src="docs/pip.gif" width="264" alt="Pip runs in the wheel, reaches for nuts, calls you, celebrates and sleeps"></p>
+
 ## What it does
 
 - **Limits:** the 5-hour and weekly limits, a forecast of whether they last until the reset, history and charts.
@@ -50,10 +52,12 @@ New versions show up in the dashboard. Nothing is downloaded or installed until 
 
 The phone page shows Pip, how much of the 5-hour and weekly limits is left, the time to reset and what Claude Code is doing. It is view only and off by default.
 
+<p align="center"><img src="docs/phone.png" width="560" alt="The phone page in light and dark themes, sample data"></p>
+
 1. In the dashboard open **Settings → Phone** and turn it on.
 2. Scan the QR code with a phone on the same Wi-Fi. You can add the page to the home screen.
 
-It works on your home Wi-Fi while the computer is on and LimitStick is running. If the page stops opening because the computer got a new address, scan the code again. If someone else has the link, replace it in the same place: the old one stops working at once. The connection is not encrypted, so use it only on networks you trust, see [Security](SECURITY.md).
+It works on your home Wi-Fi while the computer is on and LimitStick is running. If the page stops opening because the computer got a new address, scan the code again. If someone else has the link, replace it in the same place: the old one stops working at once. The connection is not encrypted, so use it only on networks you trust, see [Security](SECURITY.md). Home screen icons, messages and what to do when the page does not open: [phone guide](docs/PHONE.md).
 
 ## Your Claude account
 
@@ -82,7 +86,7 @@ Run the app from source: install [Python 3](https://www.python.org/downloads/) w
 
 Firmware: Arduino IDE with the M5Stack board package, the M5Unified, ArduinoJson and U8g2 libraries. Open `firmware/limitstick/limitstick.ino`, pick M5StickCPlus2 and upload. For the Plus, pick M5StickCPlus and the "Huge APP" partition scheme.
 
-Tests: `py tests\test_app.py`. The installer is built by `installer/build.py`.
+Tests: `py -m unittest discover -s tests`. `py installer/make.py` runs them and builds the firmware and the installer.
 
 ## License
 

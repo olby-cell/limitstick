@@ -24,7 +24,8 @@ Try the answer without a stick: run `demo.bat` and type `localhost:8770/usage` i
 | `pip.h`, `scenes.h` | the hamster and his scenes |
 | `screens.h`, `menu.h`, `ask.h`, `sound.h` | screens, menu, answers, melodies |
 | `portal.h`, `usb.h` | Wi-Fi setup from a phone and over USB |
-| `installer/` | the installer |
+| `installer/` | the installer; `make.py` runs the tests and builds everything |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | everything the app sends to a device and accepts from it |
 
 ## Porting to a new device
 
@@ -37,7 +38,7 @@ Try the answer without a stick: run `demo.bat` and type `localhost:8770/usage` i
 ## Pull requests
 
 - Keep one change per pull request and say how you checked it. For screens, add a photo or a screenshot: with the stick on USB, send `S` at 921600 baud and it returns the picture (see `screenshot()`).
-- Run `py tests\test_app.py`.
+- Run `py -m unittest discover -s tests`.
 - Comments in the code are in Russian. Write yours in Russian or English.
 - Never include session keys, real usage data, names or Wi-Fi details.
 
