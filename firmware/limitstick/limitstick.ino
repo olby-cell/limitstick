@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.4";
+const char* FW = "3.5";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -31,6 +31,7 @@ constexpr uint32_t C_ACCENT = 0xEBA45A;  // цвет Пипа
 constexpr uint32_t C_GREEN  = 0x3DDC97;
 constexpr uint32_t C_AMBER  = 0xFFB547;
 constexpr uint32_t C_RED    = 0xFF5A5F;
+constexpr uint32_t TFT_WHITE_RGB = 0xFFFFFF;
 
 M5Canvas cv(&M5.Display);
 Preferences prefs;
@@ -55,7 +56,7 @@ String pendingSet;                    // изменено кнопками, ещ
 // чем занят Claude
 enum { CL_IDLE, CL_WORK, CL_WAIT, CL_DONE };
 int  clSt = CL_IDLE;
-long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1;
+long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1, lastUac = -1;
 unsigned long clAt = 0;
 String clProject;
 bool clRepeat = false;
@@ -145,6 +146,34 @@ void beepReset() { tone(2600, 70); delay(90); tone(3600, 120); }
 void beepLow()   { tone(900, 200); }
 
 // ---------- рисование ----------
+bool pcOnline() { return everOnline && !offlineSince; }
+
+// перечёркнутый значок — связи нет; мигает, пока стик подключается
+void drawNoLink(int x, int y) { if (frame / 10 % 2) cv.drawWideLine(x, y + 9, x + 11, y, 0.7f, C_RED); }
+
+void drawWifiIcon(int x, int y, uint32_t fg, uint32_t dim) {
+  bool on = WiFi.status() == WL_CONNECTED;
+  static int rssi = 0;
+  static unsigned long at = 0;
+  if (on && (!at || millis() - at > 2000)) { at = millis(); rssi = WiFi.RSSI(); }
+  int lv = !on ? 0 : rssi > -62 ? 3 : rssi > -74 ? 2 : 1;
+  cv.fillCircle(x + 5, y + 8, 1, lv ? fg : dim);
+  cv.fillArc(x + 5, y + 9, 4, 5, 225, 315, lv > 1 ? fg : dim);
+  cv.fillArc(x + 5, y + 9, 7, 8, 225, 315, lv > 2 ? fg : dim);
+  if (!on) drawNoLink(x, y);
+}
+
+void drawPcIcon(int x, int y, uint32_t fg, uint32_t dim) {
+  bool on = pcOnline();
+  uint32_t c = on ? fg : dim;
+  cv.drawRect(x, y, 12, 8, c);
+  if (on) cv.fillRect(x + 2, y + 2, 8, 4, c);
+  cv.drawFastHLine(x + 5, y + 8, 2, c);
+  cv.drawFastHLine(x + 3, y + 9, 6, c);
+  if (!on) drawNoLink(x, y);
+}
+
+// правый верхний угол на всех экранах: Wi-Fi, компьютер, батарея
 void drawBattery(int xRight, int y, uint32_t fg = C_TEXT, uint32_t dim = C_DIM, bool label = true) {
   auto datum = cv.getTextDatum();
   int lvl = batLvl;
@@ -158,19 +187,18 @@ void drawBattery(int xRight, int y, uint32_t fg = C_TEXT, uint32_t dim = C_DIM, 
     cv.fillTriangle(x + 10, y + 1, x + 6, y + 5, x + 9, y + 5, C_ACCENT);
     cv.fillTriangle(x + 8, y + 8, x + 12, y + 4, x + 9, y + 4, C_ACCENT);
   }
+  if (label) {
+    cv.setFont(&fonts::Font0);
+    cv.setTextSize(1);
+    cv.setTextDatum(middle_right);
+    cv.setTextColor(dim);
+    cv.drawString(String(lvl) + "%", x - 4, y + 5);
+    x -= 28;
+  }
+  drawPcIcon(x - 17, y, fg, dim);
+  drawWifiIcon(x - 33, y - 1, fg, dim);
   cv.setFont(&fonts::Font0);
-  cv.setTextDatum(middle_right);
-  cv.setTextColor(dim);
-  cv.drawString(String(label ? "STICK " : "") + lvl + "%", x - 4, y + 5);
   cv.setTextDatum(datum);   // дальше текст рисуют с прежним выравниванием
-}
-
-void drawStatusDot(int x, int y) {
-  uint32_t c = C_GREEN;
-  if (err.length()) c = C_RED;
-  else if (millis() - fetchedAtMs > 90000) c = C_AMBER;
-  float p = 0.55f + 0.45f * sinf(frame * 0.12f);
-  cv.fillCircle(x, y, 3, mix(C_BG, c, p));
 }
 
 void drawRing(int cx, int cy) {
@@ -221,7 +249,6 @@ void drawRight(int x0) {
   cv.setTextDatum(middle_left);
   cv.setTextColor(C_ACCENT);
   cv.drawString("CLAUDE", x0 + 13, 9);
-  drawStatusDot(x0 + 53, 9);
   drawBattery(238, 5, C_TEXT, C_DIM, false);
 
   // таймер сессии
@@ -485,13 +512,11 @@ void renderClassic() {
 
   classicBar(6, 104, 228, 12, wLeft, classicColor(wLeft));
 
-  cv.setTextColor(TFT_DARKGREY);
+  drawBattery(236, 4, TFT_WHITE_RGB, C_DIM);
   cv.setTextSize(1);
-  cv.setCursor(6, 124);
-  cv.printf("bat %d%%", batLvl);
   if (err.length()) {
     cv.setTextColor(TFT_RED);
-    cv.setCursor(90, 124);
+    cv.setCursor(6, 124);
     cv.print(err);
   }
 }
@@ -620,6 +645,7 @@ void drawPowerOff() {
 }
 
 void render() {
+  if (evOpen[EV_UAC]) { drawUac(); drawPowerOff(); cv.pushSprite(0, 0); frame++; return; }
   if (askOpen) { drawAsk(); drawPowerOff(); cv.pushSprite(0, 0); frame++; return; }
   if (menuPage) { renderMenu(); drawPowerOff(); cv.pushSprite(0, 0); frame++; return; }
   bool night = offlineSince && cfgClock && everOnline && millis() - offlineSince > 20000;
@@ -657,16 +683,22 @@ void centerText(const String& s, int y, uint32_t col) {
   cv.drawString(s, 120, y);
 }
 
+// Первые секунды после включения — это подключение, а не ошибка. О проблеме говорим, только если она затянулась
+bool startingUp() { return !everOnline && millis() < 25000; }
+
 void drawWaiting() {
-  drawBattery(238, 5);
-  bool lost = err == "pc offline" || err == "no wifi";
-  drawPip(120, 48, 0.68f, lost ? PIP_LOST : PIP_CALM, 0.7f);
-  centerText(err == "no wifi" ? L("Нет Wi-Fi", "No Wi-Fi") : err == "pc offline" ? L("Не вижу компьютер", "Can't find the PC")
-             : err.length() ? L("Лимитов пока нет", "No limits yet") : L("Подключаюсь...", "Connecting..."), 100, C_TEXT);
+  drawBattery(236, 5);
+  bool wifi = WiFi.status() == WL_CONNECTED, trouble = !pcOnline() && !startingUp();
+  drawPip(120, 54, 0.66f, trouble ? PIP_LOST : PIP_CALM, 0.7f);
+  String s, sub;
+  if (pcOnline()) s = err.length() ? L("Лимитов пока нет", "No limits yet") : L("Почти готово...", "Almost ready...");
+  else if (!trouble) s = wifi ? L("Ищу компьютер...", "Finding the PC...") : L("Подключаюсь...", "Connecting...");
+  else if (!wifi) { s = L("Нет Wi-Fi", "No Wi-Fi"); sub = L("сменить сеть: держите M5", "change network: hold M5"); }
+  else { s = L("Компьютер не найден", "PC not found"); sub = L("запустите на нём LimitStick", "start LimitStick on it"); }
+  centerText(s, 103, C_TEXT);
   cv.setFont(&FONT_SM);
   cv.setTextColor(C_DIM);
-  if (err == "pc offline") cv.drawString(L("запустите LimitStick на нём", "start LimitStick on it"), 120, 121);
-  else if (err == "no wifi") cv.drawString(L("меню: держите M5", "menu: hold M5"), 120, 121);
+  if (sub.length()) cv.drawString(sub, 120, 123);
 }
 
 void splash() {                              // включение
@@ -757,6 +789,14 @@ void applyClaude(JsonObject c) {
   lastDone = d;
 }
 
+void applyUac(JsonObject u) {                  // окно Windows «Разрешить приложению вносить изменения?»
+  bool on = u["on"] | false;
+  long id = u["id"] | 0L;
+  if (!on) evOpen[EV_UAC] = false;
+  else if (id != lastUac) openSignal(EV_UAC);
+  lastUac = id;
+}
+
 void applyPc(JsonArray a) {
   if (a.size() != 8) return;
   for (int i = 0; i < 8; i++) pcV[i] = a[i];
@@ -774,6 +814,7 @@ void applyUsage(JsonDocument& doc) {
   applyConfig(doc["cfg"]);
   applyClaude(doc["claude"]);
   applyPc(doc["pc"]);
+  applyUac(doc["uac"]);
   bool beeped = evOpen[EV_WAIT] && millis() - evAt[EV_WAIT] < 200;
   if (applyAsk(doc["ask"]) && !beeped) openSignal(EV_WAIT);   // следующий вопрос, пока ждали ответа на прошлый
 
@@ -841,8 +882,9 @@ void handleNet() {
     if (deserializeJson(doc, body)) err = "bad reply";
     else applyUsage(doc);
   } else {
-    err = code == -2 ? "no wifi" : "pc offline";
     if (!offlineSince) offlineSince = max(1UL, millis());
+    // короткий сбой связи виден по значкам, текст об ошибке — только если она не вернулась
+    if (!startingUp() && millis() - offlineSince > 8000) err = code == -2 ? "no wifi" : "pc offline";
   }
 }
 
@@ -916,10 +958,10 @@ void handleButtons() {
   static bool swallow = false, chord = false;
   if (p.wasPressed()) pwrSince = millis();
   if (a.wasPressed() || b.wasPressed() || p.wasPressed()) {
-    bool alarm = false;
+    bool alarm = false, uac = evOpen[EV_UAC];
     for (bool& o : evOpen) { alarm |= o; o = false; }
     // запрос разрешения не закрываем: этими кнопками на него отвечают
-    swallow = dimmed || (!askOpen && (ovUntil || alarm));       // это нажатие только будит экран или закрывает сигнал
+    swallow = dimmed || uac || (!askOpen && (ovUntil || alarm));       // это нажатие только будит экран или закрывает сигнал
     if (alarm) playing = nullptr;
     ovUntil = 0;
     wakeScreen();
@@ -981,7 +1023,7 @@ void loop() {
   for (int e = 0; e < EVENTS; e++) {            // повтор сигнала, пока человек не отозвался
     if (!evOpen[e]) continue;
     int rep = sig[e].repeat;
-    if (!rep && e != EV_WAIT && millis() - evAt[e] > 8000) evOpen[e] = false;
+    if (!rep && e != EV_WAIT && e != EV_UAC && millis() - evAt[e] > 8000) evOpen[e] = false;
     else if (rep && (e != EV_WAIT || clRepeat) && millis() - evBeep[e] > rep * 1000UL) { evBeep[e] = millis(); fireSignal(e); }
   }
   if (menuPage && millis() - lastInput > 60000) menuPage = MENU_OFF;
@@ -1006,7 +1048,7 @@ void loop() {
   // без компьютера выключаемся, если в панели не выбраны часы
   unsigned long grace = everOnline ? 20000 : 40000;
   if (offlineSince && !(cfgClock && everOnline) && millis() - offlineSince > grace)
-    shutdown(err == "no wifi" ? L("Нет Wi-Fi", "No Wi-Fi") : L("Компьютер выключен", "PC is off"));
+    shutdown(WiFi.status() != WL_CONNECTED ? L("Нет Wi-Fi", "No Wi-Fi") : L("Компьютер выключен", "PC is off"));
 
   if (sessionUsed >= 0) {                       // плавная анимация чисел
     shownLeft += ((100 - sessionUsed) - shownLeft) * 0.12f;

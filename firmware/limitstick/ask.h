@@ -199,12 +199,13 @@ void drawAsk() {
   }
   if (askPos < 0) {                         // Пип спрашивает
     cv.fillScreen(frame % 30 < 4 ? 0xFFC45C : AMBER);
+    drawBattery(236, 4, P_INK, 0x8A5A14, false);
     drawPip(62, 66, 0.84f, PIP_ALERT, shownLeft / 100);
     cv.setFont(&FONT_CYR);
     cv.setTextDatum(middle_left);
     cv.setTextColor(P_INK);
-    cv.drawString(askInfo ? L("Есть", "I have") : L("Можно,", "May I,"), 134, 30);
-    cv.drawString(askInfo ? L("вопрос!", "a question") : L("хозяин?", "please?"), 134, 52);
+    cv.drawString(askInfo ? L("Есть", "I have") : L("Можно,", "May I,"), 134, 33);
+    cv.drawString(askInfo ? L("вопрос!", "a question") : L("хозяин?", "please?"), 134, 54);
     cv.setFont(&FONT_SM);
     cv.setTextColor(BROWN);
     cv.drawString(fitLine(askTitle, 104), 134, 74);
@@ -234,10 +235,11 @@ void drawAsk() {
   }
   cv.fillScreen(C_BG);
   cv.fillRect(0, 0, 240, 17, AMBER);
+  drawBattery(236, 4, P_INK, 0x8A5A14, false);
   cv.setFont(&FONT_SM);
   cv.setTextDatum(middle_left);
   cv.setTextColor(P_INK);
-  cv.drawString(fitLine(askTitle, 228), 6, 8);
+  cv.drawString(fitLine(askTitle, 172), 6, 8);
   int top = min(askPos, askScrolls());
   cv.setTextColor(C_TEXT);
   for (int i = 0; i < ASK_ROWS && top + i < (int)askLines.size(); i++) cv.drawString(askLines[top + i], 5, 26 + i * 14);

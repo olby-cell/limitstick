@@ -91,6 +91,7 @@ void buildMenu() {
       add(L("Нужен ответ", "Answer needed"), ">", []() { soundPos = 0; menuEvent = EV_WAIT; openMenu(MENU_EVENT); });
       add(L("Claude закончил", "Claude is done"), ">", []() { soundPos = 1; menuEvent = EV_DONE; openMenu(MENU_EVENT); });
       add(L("Лимит", "Limit"), ">", []() { soundPos = 2; menuEvent = EV_LIMIT; openMenu(MENU_EVENT); });
+      add(L("Окно Windows", "Windows prompt"), ">", []() { soundPos = 3; menuEvent = EV_UAC; openMenu(MENU_EVENT); });
       add(L("Громкость", "Volume"), cfgVol ? String(cfgVol * 100 / 255) + "%" : String(L("без звука", "mute")), []() {
         int v = nextOf(cfgVol, {0, 40, 80, 130, 190, 255});
         cfgVol = v;
@@ -103,7 +104,7 @@ void buildMenu() {
       Signal& s = sig[menuEvent];
       static String key;
       auto set = [](const char* field, int v) { key = String(EV_KEY[menuEvent]) + "_" + field; saveCfg(key.c_str(), v); };
-      menuTitle = menuEvent == EV_WAIT ? L("Нужен ответ", "Answer needed") : menuEvent == EV_DONE ? L("Claude закончил", "Claude is done") : L("Лимит", "Limit");
+      menuTitle = menuEvent == EV_WAIT ? L("Нужен ответ", "Answer needed") : menuEvent == EV_DONE ? L("Claude закончил", "Claude is done") : menuEvent == EV_UAC ? L("Окно Windows", "Windows prompt") : L("Лимит", "Limit");
       add(L("Звук", "Sound"), cfgRu ? SOUND_RU[s.sound] : SOUND_EN[s.sound], [&s, set]() {
         s.sound = (s.sound + 1) % SOUNDS; set("sound", s.sound); playSound(s.sound, s.vol); });
       add(L("Громкость", "Volume"), String(s.vol) + "%", [&s, set]() {
@@ -164,6 +165,7 @@ void renderMenu() {
   cv.fillScreen(C_BG);
   cv.setTextSize(1);
   drawPip(20, 15, 0.23f, PIP_CALM, 1);
+  drawBattery(236, 4, C_TEXT, C_DIM, false);
   cv.setFont(&FONT_CYR);
   cv.setTextDatum(middle_left);
   cv.setTextColor(C_ACCENT);

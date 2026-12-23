@@ -16,7 +16,6 @@ void header(const char* title) {
   cv.setTextDatum(middle_left);
   cv.setTextColor(C_ACCENT);
   cv.drawString(title, 8, 10);
-  drawStatusDot(16 + cv.textWidth(title), 10);
   drawBattery(234, 5);
 }
 
@@ -120,7 +119,7 @@ void renderGraph() {
 // ---------- PIP ----------
 void renderPip() {
   cv.fillScreen(C_BG);
-  drawBattery(234, 5, C_TEXT, C_DIM, false);
+  drawBattery(234, 5);
   float left = shownLeft;
   long rest = sessLeftSec();
   bool lost = err.length() > 0, sleep = sessionUsed >= 100, run = clSt == CL_WORK && !lost && !sleep;
@@ -303,18 +302,37 @@ String fitLine(String s, int width) {
   return s;
 }
 
+void drawUac() {
+  const uint32_t BLUE = 0x1F5FA8, LIGHT = 0xBFD9F5;
+  cv.fillScreen(frame % 30 < 4 ? (uint32_t)0x3A7CC8 : BLUE);
+  drawBattery(236, 4, P_WHITE, 0x7FA9D6, false);
+  drawPip(62, 76, 0.86f, PIP_ALERT, shownLeft / 100);
+  cv.setTextSize(1);
+  cv.setFont(&FONT_CYR);
+  cv.setTextDatum(middle_left);
+  cv.setTextColor(P_WHITE);
+  cv.drawString(L("Компьютер", "Windows"), 132, 34);
+  cv.drawString(L("требует", "asks for"), 132, 56);
+  cv.drawString(L("разрешения", "permission"), 132, 78);
+  cv.setFont(&FONT_SM);
+  cv.setTextColor(LIGHT);
+  cv.drawString(L("подойдите к ПК:", "go to the PC:"), 133, 102);
+  cv.drawString(L("окно Windows", "Windows prompt"), 133, 117);
+}
+
 void drawSignal(bool wait) {
   uint32_t bg = wait ? 0xEF9F27 : 0x1F3B2A, ink = wait ? P_INK : C_TEXT;
   if (wait && frame % 30 < 4) bg = 0xFFC45C;
   cv.fillScreen(bg);
   cv.setTextSize(1);
+  drawBattery(236, 4, ink, wait ? (uint32_t)0x8A5A14 : C_DIM, false);
   drawPip(62, 76 - (wait ? 0 : 6 * fabsf(sinf(frame * 0.2f))), 0.86f, wait ? PIP_ALERT : PIP_PARTY, shownLeft / 100);
   cv.setFont(&FONT_CYR);
   cv.setTextDatum(middle_left);
   cv.setTextColor(ink);
-  cv.drawString("Claude", 134, 28);
-  cv.drawString(wait ? L("ждёт", "needs") : L("закончил", "is done"), 134, 50);
-  if (wait) cv.drawString(L("ответа!", "you!"), 134, 72);
+  cv.drawString("Claude", 134, 34);
+  cv.drawString(wait ? L("ждёт", "needs") : L("закончил", "is done"), 134, 55);
+  if (wait) cv.drawString(L("ответа!", "you!"), 134, 76);
   cv.setFont(&FONT_SM);
   cv.setTextColor(wait ? (uint32_t)0x5A3808 : C_DIM);
   cv.drawString(fitLine(clProject, 102), 135, 100);
