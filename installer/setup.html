@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LimitStick</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Ccircle%20cx%3D%228.5%22%20cy%3D%228%22%20r%3D%224.5%22%20fill%3D%22%23C97A38%22/%3E%3Ccircle%20cx%3D%2223.5%22%20cy%3D%228%22%20r%3D%224.5%22%20fill%3D%22%23C97A38%22/%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2217%22%20rx%3D%2212.5%22%20ry%3D%2211.5%22%20fill%3D%22%23EBA45A%22/%3E%3Cellipse%20cx%3D%227.5%22%20cy%3D%2221%22%20rx%3D%226.5%22%20ry%3D%225.5%22%20fill%3D%22%23FCE6C6%22/%3E%3Cellipse%20cx%3D%2224.5%22%20cy%3D%2221%22%20rx%3D%226.5%22%20ry%3D%225.5%22%20fill%3D%22%23FCE6C6%22/%3E%3Ccircle%20cx%3D%2211%22%20cy%3D%2215%22%20r%3D%221.9%22%20fill%3D%22%2323150D%22/%3E%3Ccircle%20cx%3D%2221%22%20cy%3D%2215%22%20r%3D%221.9%22%20fill%3D%22%2323150D%22/%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2219%22%20rx%3D%221.9%22%20ry%3D%221.3%22%20fill%3D%22%23C9566B%22/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light dark;--bg:#f6efe5;--card:#fffdf9;--line:#e6dacb;--track:#ece1d3;--ink:#23150d;--dim:#74614f;--accent:#a85b12;--on:#fff;--good:#14804f;--bad:#c4333b}
 @media (prefers-color-scheme:dark){:root{--bg:#120d09;--card:#1c1510;--line:#33281f;--track:#33281f;--ink:#f8efe3;--dim:#b39f8c;--accent:#eba45a;--on:#23150d;--good:#3ddc97;--bad:#ff7378}}
@@ -11,8 +12,9 @@
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:6px;padding:18px 28px 0}
 header b{flex:1;font-weight:650}
-header button{border:0;background:none;color:var(--dim);font:inherit;font-size:14px;cursor:pointer;padding:4px 8px;border-radius:6px}
-header button[aria-pressed=true]{color:var(--ink);font-weight:650}
+footer{display:flex;justify-content:center;gap:6px;padding:0 28px 18px}
+footer button{border:0;background:none;color:var(--dim);font:inherit;font-size:14px;cursor:pointer;padding:4px 8px;border-radius:6px}
+footer button[aria-pressed=true]{color:var(--ink);font-weight:650}
 main{flex:1;display:grid;grid-template-columns:230px minmax(0,1fr);gap:36px;max-width:860px;width:100%;margin:0 auto;padding:22px 28px 28px;align-items:start}
 @media(max-width:680px){main{grid-template-columns:1fr}aside ol{display:none}aside svg{width:130px}}
 aside svg{display:block;width:100%;height:auto}
@@ -39,11 +41,13 @@ input[type=text],input[type=password],select{font:inherit;width:100%;color:inher
 .check span span{display:block;font-size:14px;color:var(--dim)}
 .bar{height:10px;border-radius:5px;background:var(--track);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:5px;transition:width .4s}
 .err{color:var(--bad);margin:12px 0 0}.found{color:var(--good);font-weight:620}
-ol.how{margin:0 0 10px;padding-left:22px}ol.how li{margin-bottom:4px}
+ol.how{margin:0 0 10px;padding-left:22px}
+button.link{font:inherit;font-weight:620;color:var(--accent);background:none;border:1.5px solid var(--accent);border-radius:10px;padding:8px 16px;margin:0 0 12px;cursor:pointer}
+.help{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 10px;background:var(--bg)}.help svg{display:block;width:100%;height:auto;margin:10px 0 4px}ol.how li{margin-bottom:4px}
 </style>
 </head>
 <body>
-<header><b>LimitStick</b><button data-l="ru">RU</button><button data-l="en">EN</button></header>
+<header><b>LimitStick</b></header>
 <main>
   <aside>
     <svg viewBox="0 0 160 128" aria-hidden="true">
@@ -59,6 +63,7 @@ ol.how{margin:0 0 10px;padding-left:22px}ol.how li{margin-bottom:4px}
   </aside>
   <section id="page" aria-live="polite"></section>
 </main>
+<footer><button data-l="ru">Русский</button><button data-l="en">English</button></footer>
 <script>
 const TOKEN="%TOKEN%",T={ru:{
 steps:["Приложение","Стик","Wi-Fi","Claude","Сигналы","Готово"],
@@ -66,7 +71,7 @@ hi:"Здравствуйте! Я Пип",hiText:"Помогу настроить
 appT:"Ставлю приложение",stickT:"Подключите стик к компьютеру",stickText:"Возьмите кабель, который передаёт данные, а не только заряжает. Подключайте прямо к компьютеру, без удлинителя.",wait:"Жду стик…",found:"Стик найден",flash:"Прошить стик",flashNote:"Прежняя программа на стике заменится. Не трогайте кабель, пока Пип не закончит.",noStick:"У меня нет стика",flashT:"Прошиваю стик",off:"Не появляется? Подержите кнопку питания на стике 2 секунды или возьмите другой кабель.",beta:"Это StickC Plus. Его поддержка пока пробная: напишите нам, если что-то работает не так.",
 wifiT:"Подключим стик к Wi-Fi",wifiText:"Выберите сеть, в которой работает этот компьютер. Стику нужна сеть 2,4 ГГц.",scanT:"Стик ищет сети",net:"Сеть",other:"Другая сеть…",name:"Имя сети",pass:"Пароль",open:"Без пароля",join:"Подключить",rescan:"Искать снова",joinT:"Подключаю стик",
 fwT:"Стик в сети, но не видит приложение",fwText:"Скорее всего, его не пускает брандмауэр Windows. Если Windows показала окно с вопросом о LimitStick, нажмите «Разрешить». Ещё проверьте, что компьютер подключён к той же сети.",cont:"Продолжить",
-keyT:"Откуда брать лимиты",keyText:"Нужен ключ сессии с claude.ai. Он хранится только на этом компьютере в зашифрованном виде.",how:["Откройте claude.ai в браузере и войдите.","Нажмите F12, затем «Приложение» (Application) → Cookies → https://claude.ai.","Скопируйте значение sessionKey и вставьте сюда."],keyGo:"Проверить и сохранить",nokey:"Без ключа",nokeyNote:"Без ключа лимиты приходят из Claude Code в терминале (планы Pro, Max, Ultra), и только пока он открыт. Если вы пользуетесь приложением Claude, выберите ключ.",keyHave:"Ключ уже сохранён с прошлого раза.",checkT:"Проверяю ключ",
+keyT:"Откуда брать лимиты",keyText:"Нужен ключ сессии с claude.ai. Он хранится только на этом компьютере в зашифрованном виде.",find:"Где найти sessionKey?",hide:"Скрыть подсказку",openC:"Открыть claude.ai",never:"Никому не отправляйте этот ключ: он даёт доступ к вашему аккаунту Claude.",how:["Откройте claude.ai в браузере и войдите в аккаунт.","Нажмите F12. Откроется панель разработчика.","Вверху панели выберите «Приложение» (Application). Если её не видно, нажмите ».","Слева: Файлы cookie (Cookies) → https://claude.ai.","Найдите строку sessionKey, дважды щёлкните её значение и нажмите Ctrl+C.","Вставьте сюда: Ctrl+V."],keyGo:"Проверить и сохранить",nokey:"Без ключа",nokeyNote:"Без ключа лимиты приходят из Claude Code в терминале (планы Pro, Max, Ultra), и только пока он открыт. Если вы пользуетесь приложением Claude, выберите ключ.",keyHave:"Ключ уже сохранён с прошлого раза.",checkT:"Проверяю ключ",
 sigT:"Когда Claude нужны вы",sig1:"Звать меня",sig1n:"Стик пискнет, когда Claude ждёт ответа, и сыграет мелодию, когда он закончил. Для этого в настройки Claude Code добавятся уведомления, копия прежних настроек сохранится.",sig2:"Разрешать действия кнопками стика",sig2n:"Стик и компьютер обменяются ключом по кабелю, поэтому посторонний в вашей сети ничего разрешить не сможет.",sigGo:"Включить",sigW:"Включаю сигналы",
 doneT:"Всё готово!",doneText:"Кабель можно отключить. LimitStick живёт в трее, возле часов.",doneNote:"Он не запускается сам вместе с Windows: открывайте его ярлыком на рабочем столе. Удалить можно в «Установленных приложениях».",btns:"Боковые кнопки листают экраны, M5 обновляет данные. Удерживайте M5, чтобы открыть меню.",panel:"Открыть панель",
 stage:{close:"Закрываю прежнюю версию",copy:"Копирую файлы",links:"Создаю ярлыки",start:"Запускаю приложение. Если Windows спросит про сеть, нажмите «Разрешить»",chip:"Узнаю модель",write:"Записываю программу",boot:"Стик включается",scan:"Несколько секунд",join:"Проверяю пароль",meet:"Стик ищет компьютер",key:"Спрашиваю claude.ai",nokey:"Подключаю Claude Code",signals:"Подключаю Claude Code",pair:"Передаю ключ стику"},
@@ -77,7 +82,7 @@ hi:"Hi! I'm Pip",hiText:"I'll help you set up LimitStick. It takes about three m
 appT:"Installing the app",stickT:"Connect the stick to your computer",stickText:"Use a cable that carries data, not a charge-only one. Plug it straight into the computer, without an extension.",wait:"Waiting for the stick…",found:"Stick found",flash:"Flash the stick",flashNote:"This replaces the current program on the stick. Don't touch the cable until Pip is done.",noStick:"I don't have a stick",flashT:"Flashing the stick",off:"Not showing up? Hold the stick's power button for 2 seconds or try another cable.",beta:"This is a StickC Plus. Support for it is experimental: tell us if something works wrong.",
 wifiT:"Connect the stick to Wi-Fi",wifiText:"Pick the network this computer is on. The stick needs a 2.4 GHz network.",scanT:"The stick is looking for networks",net:"Network",other:"Another network…",name:"Network name",pass:"Password",open:"No password",join:"Connect",rescan:"Search again",joinT:"Connecting the stick",
 fwT:"The stick is online but can't see the app",fwText:"Windows Firewall is probably blocking it. If Windows showed a question about LimitStick, press Allow. Also check that the computer is on the same network.",cont:"Continue",
-keyT:"Where to read your limits",keyText:"This needs a session key from claude.ai. It is stored encrypted on this computer only.",how:["Open claude.ai in your browser and sign in.","Press F12, then Application → Cookies → https://claude.ai.","Copy the sessionKey value and paste it here."],keyGo:"Check and save",nokey:"Without a key",nokeyNote:"Without a key, limits come from Claude Code in the terminal (Pro, Max, Ultra plans), only while it is open. If you use the Claude app, choose the key.",keyHave:"A key is already saved from last time.",checkT:"Checking the key",
+keyT:"Where to read your limits",keyText:"This needs a session key from claude.ai. It is stored encrypted on this computer only.",find:"Where do I find sessionKey?",hide:"Hide the hint",openC:"Open claude.ai",never:"Never send this key to anyone: it gives access to your Claude account.",how:["Open claude.ai in your browser and sign in.","Press F12. The developer panel opens.","At the top of the panel choose Application. If you can't see it, press ».","On the left: Cookies → https://claude.ai.","Find the sessionKey row, double-click its value and press Ctrl+C.","Paste it here with Ctrl+V."],keyGo:"Check and save",nokey:"Without a key",nokeyNote:"Without a key, limits come from Claude Code in the terminal (Pro, Max, Ultra plans), only while it is open. If you use the Claude app, choose the key.",keyHave:"A key is already saved from last time.",checkT:"Checking the key",
 sigT:"When Claude needs you",sig1:"Call me",sig1n:"The stick beeps when Claude waits for an answer and plays a melody when it's done. This adds notifications to the Claude Code settings and keeps a copy of the previous ones.",sig2:"Allow actions with the stick buttons",sig2n:"The stick and the computer exchange a key over the cable, so nobody else on your network can approve anything.",sigGo:"Turn on",sigW:"Turning signals on",
 doneT:"All set!",doneText:"You can unplug the cable. LimitStick lives in the tray, next to the clock.",doneNote:"It doesn't start with Windows: open it with the desktop shortcut. You can remove it in Installed apps.",btns:"The side buttons switch screens, M5 refreshes. Hold M5 to open the menu.",panel:"Open the dashboard",
 stage:{close:"Closing the previous version",copy:"Copying files",links:"Creating shortcuts",start:"Starting the app. If Windows asks about the network, press Allow",chip:"Checking the model",write:"Writing the program",boot:"The stick is starting",scan:"A few seconds",join:"Checking the password",meet:"The stick is looking for the computer",key:"Asking claude.ai",nokey:"Connecting Claude Code",signals:"Connecting Claude Code",pair:"Giving the stick a key"},
@@ -86,11 +91,11 @@ const $=i=>document.getElementById(i),page=$("page");
 let L=T[navigator.language.startsWith("ru")?"ru":"en"],step=-1,S={job:{}},view=null,info={stick:true,hasKey:false,nets:[]},lastView=null;
 const el=(t,p={},...k)=>{const e=document.createElement(t);for(const a in p)a in e?e[a]=p[a]:e.setAttribute(a,p[a]);e.append(...k.filter(x=>x!=null&&x!==false));return e};
 const txt=(t,c)=>el("p",{textContent:t,className:c||""});
-const btn=(t,f,main)=>el("button",{className:"b"+(main?" main":""),textContent:t,onclick:f});
+const btn=(t,f,main)=>el("button",{type:"button",className:"b"+(main?" main":""),textContent:t,onclick:f});
 const row=(...b)=>el("div",{className:"row"},...b);
 function draw(...k){page.replaceChildren(...k.filter(Boolean));const h=page.querySelector("h1");if(h){h.tabIndex=-1;h.style.outline="none"}}
 function cheeks(p){document.querySelectorAll(".cheek").forEach(c=>c.style.transform=`scale(${.42+.58*p})`)}
-function side(){$("steps").replaceChildren(...L.steps.map((s,i)=>el("li",{className:i<step?"ok":i===step?"now":""},el("i"),s)));document.documentElement.lang=L===T.ru?"ru":"en";document.querySelectorAll("header button").forEach(b=>b.setAttribute("aria-pressed",T[b.dataset.l]===L));$("happy").toggleAttribute("hidden",step!==5);$("eyes").toggleAttribute("hidden",step===5);if(step===5)cheeks(1);else if(step<0)cheeks(.15)}
+function side(){$("steps").replaceChildren(...L.steps.map((s,i)=>el("li",{className:i<step?"ok":i===step?"now":""},el("i"),s)));document.documentElement.lang=L===T.ru?"ru":"en";document.querySelectorAll("footer button").forEach(b=>b.setAttribute("aria-pressed",T[b.dataset.l]===L));$("happy").toggleAttribute("hidden",step!==5);$("eyes").toggleAttribute("hidden",step===5);if(step===5)cheeks(1);else if(step<0)cheeks(.15)}
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"X-Setup":TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});return r.json()}
 function show(v,s){view=v;if(s!=null)step=s;side();v()}
 async function run(name,body,title){ // показывает ход работы, возвращает результат или ошибку
@@ -113,15 +118,25 @@ function wifi(error,was={}){const sel=el("select",{id:"net"},...info.nets.map(n=
   const join=async()=>{const s=sel.value==="\u0000"?name.value.trim():sel.value,p=passBox.hidden?"":pass.value;const r=await run("wifi",{s,p},()=>L.joinT);if(r.error)return show(()=>wifi(r.error,{s}),2);r.ok.online?show(()=>claude(),3):show(blocked,2)};
   draw(el("h1",{textContent:L.wifiT}),txt(L.wifiText),el("form",{onsubmit:e=>{e.preventDefault();join()}},el("label",{htmlFor:"net",textContent:L.net}),sel,nameBox,passBox,errText(error),row(el("button",{className:"b main",textContent:L.join}),el("button",{type:"button",className:"b",textContent:L.rescan,onclick:scan}))),el("div",{className:"fill"}))}
 function blocked(){draw(el("h1",{textContent:L.fwT}),txt(L.fwText),el("div",{className:"fill"}),row(btn(L.cont,()=>show(()=>claude(),3),true),btn(L.again,()=>show(()=>wifi(),2))))}
+let helpOpen=false;
+function keyHelp(){const box=el("div",{className:"help",id:"help"}),b=el("button",{type:"button",className:"link"}),wrap=el("div",{},b,box);b.setAttribute("aria-controls","help");
+  const ru=L===T.ru,g=document.createElementNS("http://www.w3.org/2000/svg","svg");g.setAttribute("viewBox","0 0 440 128");g.setAttribute("aria-hidden","true");
+  const add=(t,a,s)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",t);for(const k in a)e.setAttribute(k,a[k]);if(s)e.textContent=s;g.append(e)};
+  const box2=(x,y,w,h,f,s)=>add("rect",{x,y,width:w,height:h,rx:5,fill:f,stroke:s||"none","stroke-width":1.5}),tx=(x,y,s,c,w)=>add("text",{x,y,"font-size":11.5,fill:c||"var(--ink)","font-weight":w||400},s);
+  box2(1,1,438,126,"var(--card)","var(--line)");tx(12,19,ru?"Элементы":"Elements","var(--dim)");tx(84,19,ru?"Консоль":"Console","var(--dim)");box2(140,5,ru?92:80,20,"var(--accent)");tx(149,19,ru?"Приложение":"Application","var(--on)",650);
+  add("path",{d:"M1 30H439M150 30V127",stroke:"var(--line)"});tx(12,50,ru?"Файлы cookie":"Cookies");box2(20,58,122,20,"none","var(--accent)");tx(27,72,"https://claude.ai",null,650);
+  tx(162,50,ru?"Имя":"Name","var(--dim)");tx(250,50,ru?"Значение":"Value","var(--dim)");box2(156,58,276,20,"none","var(--accent)");tx(162,72,"sessionKey",null,650);tx(250,72,"sk-ant-sid01-••••••••••••",null,650);tx(162,96,"lastActiveOrg","var(--dim)");tx(250,96,"••••••••","var(--dim)");
+  box.append(el("ol",{className:"how"},...L.how.map(h=>el("li",{textContent:h}))),g,txt(L.never,"dim small"),btn(L.openC,()=>api("/claude_ai",{})));
+  const upd=()=>{box.hidden=!helpOpen;b.textContent=helpOpen?L.hide:L.find;b.setAttribute("aria-expanded",helpOpen)};b.onclick=()=>{helpOpen=!helpOpen;upd()};upd();return wrap}
 function claude(error){const k=el("input",{type:"password",id:"key",placeholder:"sk-ant-sid…",autocomplete:"off",spellcheck:false});
   const save=async()=>{const r=await run("key",{key:k.value},()=>L.checkT);r.error?show(()=>claude(r.error),3):show(signals,4)},free=async()=>{const r=await run("nokey",{},()=>L.keyT);r.error?show(()=>claude(r.error),3):show(signals,4)};
-  draw(el("h1",{textContent:L.keyT}),txt(info.hasKey?L.keyHave:L.keyText,info.hasKey?"found":""),el("form",{onsubmit:e=>{e.preventDefault();save()}},el("ol",{className:"how"},...L.how.map(h=>el("li",{textContent:h}))),el("label",{htmlFor:"key",textContent:"sessionKey"}),k,errText(error),row(info.hasKey?btn(L.next,()=>show(signals,4),true):null,el("button",{className:"b"+(info.hasKey?"":" main"),textContent:L.keyGo}),el("button",{type:"button",className:"b",textContent:L.nokey,onclick:free}))),el("div",{className:"fill"}),txt(L.nokeyNote,"dim small"))}
+  draw(el("h1",{textContent:L.keyT}),txt(info.hasKey?L.keyHave:L.keyText,info.hasKey?"found":""),keyHelp(),el("form",{onsubmit:e=>{e.preventDefault();save()}},el("label",{htmlFor:"key",textContent:"sessionKey"}),k,errText(error),row(info.hasKey?btn(L.next,()=>show(signals,4),true):null,el("button",{className:"b"+(info.hasKey?"":" main"),textContent:L.keyGo}),el("button",{type:"button",className:"b",textContent:L.nokey,onclick:free}))),el("div",{className:"fill"}),txt(L.nokeyNote,"dim small"))}
 function signals(error){error=typeof error==="string"?error:null;const a=el("input",{type:"checkbox",checked:true}),b=el("input",{type:"checkbox",checked:info.stick,disabled:!info.stick});a.onchange=()=>{b.disabled=!a.checked||!info.stick;if(!a.checked)b.checked=false};
   const box=(i,t,n)=>el("label",{className:"check"},i,el("span",{},t,el("span",{textContent:n})));
   const go=async()=>{if(!a.checked)return show(done,5);const r=await run("signals",{pair:b.checked},()=>L.sigW);r.error?show(()=>signals(r.error),4):show(done,5)};
   draw(el("h1",{textContent:L.sigT}),box(a,L.sig1,L.sig1n),info.stick&&box(b,L.sig2,L.sig2n),errText(error),el("div",{className:"fill"}),row(btn(L.sigGo,go,true),btn(L.skip,()=>show(done,5))))}
 function done(){draw(el("h1",{textContent:L.doneT}),info.stick&&txt(L.btns),info.stick&&txt(L.doneText),txt(L.doneNote,"dim"),el("div",{className:"fill"}),row(btn(L.panel,async e=>{e.target.disabled=true;await api("/finish",{});setTimeout(()=>window.close(),700)},true)))}
-document.querySelectorAll("header button").forEach(b=>b.onclick=()=>{L=T[b.dataset.l];side();view()});
+document.querySelectorAll("footer button").forEach(b=>b.onclick=()=>{L=T[b.dataset.l];side();view()});
 setInterval(async()=>{try{S=await api("/state");if(onStick)onStick()}catch(e){}},1000);
 show(hello,-1);
 </script>

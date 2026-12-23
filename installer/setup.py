@@ -24,7 +24,7 @@ from pathlib import Path
 import serial
 from serial.tools import list_ports
 
-VERSION = "3.6"
+VERSION = "3.7"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 PAYLOAD = HERE / "payload"
 TARGET = Path(os.environ.get("LIMITSTICK_TARGET") or Path(os.environ["LOCALAPPDATA"]) / "Programs" / "LimitStick")
@@ -270,6 +270,7 @@ def wifi(job, body):
 def key(job, body):
     job(30, "key")
     app("/api/key", {"key": str(body.get("key", ""))}, timeout=60)
+    app("/api/settings", {"source": "auto"})    # раньше могли выбрать «без ключа»
     return {}
 
 
@@ -290,13 +291,18 @@ def signals(job, body):
     return {}
 
 
+def claude_ai(_job, _):
+    webbrowser.open("https://claude.ai/settings/usage")
+    return {}
+
+
 def finish(_job, _):
-    webbrowser.open("http://localhost:8770/")
+    open_window("http://localhost:8770/", "1180,880")
     threading.Timer(1.5, lambda: os._exit(0)).start()
     return {}
 
 
-ACTIONS = {f.__name__: f for f in (install_app, flash, networks, wifi, key, nokey, signals, finish)}
+ACTIONS = {f.__name__: f for f in (install_app, flash, networks, wifi, key, nokey, signals, claude_ai, finish)}
 
 
 # ---------- окно ----------
@@ -371,11 +377,11 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200 if self.wizard.start(name, body) else 409, {})
 
 
-def open_window(url):
+def open_window(url, size="820,760"):
     for root in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
         edge = Path(root or "C:/") / "Microsoft/Edge/Application/msedge.exe"
         if edge.exists():
-            subprocess.Popen([str(edge), f"--app={url}", "--window-size=820,760", "--no-first-run"], close_fds=True)
+            subprocess.Popen([str(edge), f"--app={url}", f"--window-size={size}", "--no-first-run"], close_fds=True)
             return
     webbrowser.open(url)
 
