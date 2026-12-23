@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "3.6"
+VERSION = "3.7"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -41,6 +41,8 @@ SCHEMA = {
     "motion_wake":   (True,   bool),
     "screens":       (1023,   (1, 1023)),     # какие экраны листаются, по биту на экран
     "pc_items":      (31,     (1, 31)),       # видеокарта, её температура и память, процессор, ОЗУ
+    "pip_set":       ("mix",  ("mix", "seed", "wheel", "jar")),   # сценки Пипа: классика, семечка, колесо, банка
+    "party_sec":     (10,     (3, 600)),      # сколько Пип радуется, потом засыпает
     "done_min":      (15,     (0, 3600)),     # о коротких ответах не сигналим, сек
     "approve":       (True,   bool),          # разрешать и запрещать кнопками связанного стика
     "approve_quick": (True,   bool),          # M5 разрешает сразу, не открывая описание
@@ -58,7 +60,7 @@ for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("li
         _ev + "_night":  (False,   bool),         # звучать и в тихие часы
     })
 # это можно менять кнопками стика; ключ и источник данных по сети не меняются
-STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "stop_when_here", "lang"} | {
+STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "pip_set", "party_sec", "stop_when_here", "lang"} | {
     k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit", "uac", "bg")}
 
 

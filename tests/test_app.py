@@ -278,6 +278,40 @@ class TestClaude(unittest.TestCase):
         s = self.st(305)
         self.assertEqual((s["st"], s["done_id"], s["sec"]), ("done", 1, 304))
 
+    def test_background_helper_does_not_look_like_main_work(self):
+        run = [{"type": "subagent", "status": "running"}]
+        self.ev("UserPromptSubmit", 0)
+        self.ev("Stop", 30, background_tasks=run)
+        self.ev("PreToolUse", 31, tool_name="Read", agent_id="h")
+        self.ev("PostToolUse", 32, tool_name="Read", agent_id="h")
+        self.assertEqual((self.st(33)["st"], self.st(33)["bg"]), ("bg", 1))
+        self.ev("PermissionRequest", 40, tool_name="Bash", agent_id="h")
+        self.assertEqual(self.st(41)["st"], "wait")
+        self.ev("PostToolUse", 45, tool_name="Bash", agent_id="h")
+        self.assertEqual(self.st(46)["st"], "bg")
+        self.ev("PermissionRequest", 50, tool_name="Bash", agent_id="h")
+        self.c.answered("s", "h")
+        self.assertEqual(self.st(51)["st"], "bg")
+
+    def test_interrupt_forgets_background_and_clock_jump(self):
+        self.ev("UserPromptSubmit", 0)
+        self.ev("Stop", 30, background_tasks=[{"status": "running"}])
+        self.ev("UserPromptSubmit", 40)
+        self.ev("Interrupt", 41)
+        self.assertEqual(self.st(40)["st"], "idle")           # часы шагнули назад
+        self.ev("UserPromptSubmit", 7200)
+        self.ev("Stop", 7203)
+        self.assertEqual((self.st(7204)["done_id"], self.st(7204)["sec"]), (0, 3))
+
+    def test_done_is_reported_while_another_session_works(self):
+        self.ev("UserPromptSubmit", 0, sid="a")
+        self.ev("UserPromptSubmit", 5, sid="b", cwd="C:/w/site")
+        self.ev("Stop", 60, sid="b", cwd="C:/w/site")
+        s = self.st(61)
+        self.assertEqual((s["st"], s["done_id"], s["done"]), ("work", 1, {"project": "site", "sec": 55, "ago": 1}))
+        self.ev("UserPromptSubmit", 70, sid="b")
+        self.assertIsNone(self.st(71)["done"])
+
     def test_connect_keeps_foreign_settings(self):
         old = claude.SETTINGS
         claude.SETTINGS = Path(TMP.name) / "cc" / "settings.json"
@@ -337,7 +371,7 @@ class TestWeb(unittest.TestCase):
         d = json.loads(b)
         self.assertEqual((code, d["ok"], d["session_used"]), (200, True, 25))
         self.assertEqual(self.m.dashboard()["stick"]["bat"], 77)
-        self.assertLess(len(b), 2500)
+        self.assertLess(len(b), 2600)
 
     def test_foreign_requests_refused(self):
         self.assertEqual(self.call("/api/state", Host="evil.example")[0], 403)

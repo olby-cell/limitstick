@@ -76,7 +76,7 @@ class ClaudeState:
             elif name in ("PermissionRequest", "Notification") or (name == "PreToolUse" and asks):
                 if not s["waits"]:
                     self.wait_id += 1
-                    s.update(st="wait", since=now)
+                    s.update(st="wait", since=now, before="bg" if s["st"] == "bg" else "work")
                     s["waits"][agent] = (now, tool)
                 elif name != "Notification":      # напоминание о том же вопросе новым не считаем
                     s["waits"].setdefault(agent, (now, tool))
@@ -86,7 +86,12 @@ class ClaudeState:
                 if w and (now - w[0] > 3 if name == "PreToolUse" else w[1] in ("", tool)):
                     del s["waits"][agent]
                     self.on_answer(sid, agent)
-                if not s["waits"] and s["st"] != "work":
+                if s["waits"]:
+                    return
+                if s["st"] == "wait":
+                    s.update(st=s.pop("before", "work"), since=now)
+                # действия фонового помощника не значат, что основной Claude снова отвечает
+                if s["st"] != "work" and not (agent and s["st"] == "bg"):
                     s.update(st="work", since=now)
             elif name in ("Stop", "StopFailure"):
                 bg, was = background(d), s.pop("bg_since", None)
@@ -100,6 +105,7 @@ class ClaudeState:
                     self.done_id += 1
                 s.update(st="done", since=now, took=round(now - (was or s["started"])), waits={})
             elif name == "Interrupt":
+                s.pop("bg_since", None)
                 s.update(st="idle", since=now, waits={})
 
     def answered(self, sid, agent):
@@ -107,7 +113,7 @@ class ClaudeState:
         with self.lock:
             s = self.sessions.get(sid)
             if s and s["waits"].pop(agent, None) and not s["waits"]:
-                s.update(st="work", since=time.time())
+                s.update(st=s.pop("before", "work"), since=time.time())
 
     def summary(self, now=None):
         now = now or time.time()
@@ -116,19 +122,24 @@ class ClaudeState:
             st, sec = ("work", 160 + t) if t < 30 else ("wait", t - 30) if t < 40 else ("bg", 160 + t) if t < 48 else ("done", 208)
             return {"st": st, "sec": sec, "project": "online-shop", "count": 1 if st != "done" else 0,
                     "repeat": st == "wait", "wait_id": n + (t >= 30), "bg_id": n + (t >= 40),
-                    "done_id": n + (t >= 48), "bg": int(st == "bg")}
+                    "done_id": n + (t >= 48), "bg": int(st == "bg"),
+                    "done": {"project": "online-shop", "sec": 208, "ago": t - 48} if st == "done" else None}
         ttl = {"work": WORK_TTL, "wait": WAIT_TTL, "bg": WORK_TTL, "done": DONE_TTL, "idle": 0}
         with self.lock:
             for k in [k for k, s in self.sessions.items() if now - s["touch"] > WORK_TTL]:
                 del self.sessions[k]
-            live = [s for s in self.sessions.values() if now - s["touch"] < ttl[s["st"]]]
+            live = [s for s in self.sessions.values() if s["st"] != "idle" and now - s["touch"] < ttl[s["st"]]]
             best = min(live, key=lambda s: (("wait", "work", "bg", "done").index(s["st"]), -s["since"]), default=None)
             out = {"st": best["st"] if best else "idle", "wait_id": self.wait_id, "done_id": self.done_id,
-                   "bg_id": self.bg_id, "bg": sum(s["bg"] for s in live if s["st"] == "bg"), "repeat": False,
+                   "bg_id": self.bg_id, "done": None, "bg": sum(s["bg"] for s in live if s["st"] == "bg"), "repeat": False,
                    "sec": 0, "project": "", "count": sum(s["st"] in ("work", "wait") for s in live)}
             if best:
                 start = {"work": best["started"], "bg": best.get("bg_since")}.get(best["st"]) or best["since"]
                 out.update(project=best["project"], sec=best.get("took", 0) if best["st"] == "done" else int(now - start))
+            # закончить могла и не та сессия, которая сейчас на экране: стик сообщит о ней отдельно
+            last = max((s for s in live if s["st"] == "done"), key=lambda s: s["since"], default=None)
+            if last:
+                out["done"] = {"project": last["project"], "sec": last.get("took", 0), "ago": max(0, int(now - last["since"]))}
             waiting = [s["since"] for s in live if s["st"] == "wait"]
         if waiting:
             # человек подошёл к компьютеру после вопроса — больше не пищим

@@ -2,6 +2,7 @@
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -32,30 +33,37 @@ def running():
         return s.connect_ex(("127.0.0.1", PORT)) == 0
 
 
+def open_panel():
+    """Панель в своём окне: на панели задач у неё значок Пипа, а не браузера. Без Edge — обычная вкладка."""
+    for root in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        edge = os.path.join(root or "C:\\", "Microsoft", "Edge", "Application", "msedge.exe")
+        if os.path.exists(edge):
+            try:
+                subprocess.Popen([edge, f"--app={URL}", "--window-size=1180,880"], close_fds=True)
+                return
+            except OSError:
+                break
+    webbrowser.open(URL)
+
+
 # ---------- трей ----------
 def icon_image(cur, err):
-    from PIL import Image, ImageDraw, ImageFont
-    S = 64
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    """Пип, под ним полоска остатка: зелёная, жёлтая или красная."""
+    from PIL import Image, ImageDraw
+    k = 8
+    img = Image.new("RGBA", (32 * k, 32 * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((2, 2, S - 2, S - 2), fill=(18, 20, 26, 255))
-    box = (5, 5, S - 5, S - 5)
+    for x, y, rx, ry, c in ((8, 6, 5, 5, "#C97A38"), (24, 6, 5, 5, "#C97A38"), (8, 6.3, 2.5, 2.5, "#F0A0A0"), (24, 6.3, 2.5, 2.5, "#F0A0A0"),
+                            (16, 14, 13, 11, "#EBA45A"), (7.5, 18, 6.5, 5.5, "#FCE6C6"), (24.5, 18, 6.5, 5.5, "#FCE6C6"),
+                            (11, 12, 2.3, 2.3, "#23150D"), (21, 12, 2.3, 2.3, "#23150D"), (16, 16.5, 2.2, 1.6, "#C9566B")):
+        d.ellipse([(x - rx) * k, (y - ry) * k, (x + rx) * k, (y + ry) * k], fill=c)
+    d.rounded_rectangle([k, 27 * k, 31 * k, 31.5 * k], 2 * k, fill="#5A4A3C")
     if cur and not err:
-        left = round(100 - cur["session_used"])
-        col = (61, 220, 151) if left > 50 else (255, 181, 71) if left > 20 else (255, 90, 95)
-        d.arc(box, 0, 360, fill=(45, 50, 62), width=7)
-        if left > 0:
-            d.arc(box, -90, -90 + 3.6 * left, fill=col, width=7)
-        txt = str(left)
-    else:
-        d.arc(box, 0, 360, fill=(217, 119, 87), width=7)
-        txt = "…" if err and err[0] == "init" else "!"
-    try:
-        font = ImageFont.truetype("arialbd.ttf", 26 if len(txt) < 3 else 20)
-    except OSError:
-        font = ImageFont.load_default()
-    d.text((S / 2, S / 2), txt, font=font, fill=(242, 239, 234), anchor="mm")
-    return img
+        left = max(0, min(100, 100 - cur["session_used"]))
+        col = "#3DDC97" if left > 50 else "#FFB547" if left > 20 else "#FF5A5F"
+        if left >= 5:
+            d.rounded_rectangle([k, 27 * k, (1 + 0.3 * left) * k, 31.5 * k], 2 * k, fill=col)
+    return img.resize((64, 64), Image.LANCZOS)
 
 
 def run_tray(monitor, settings, httpd):
@@ -80,7 +88,7 @@ def run_tray(monitor, settings, httpd):
     menu = Menu(
         Item(lambda _: status(), None, enabled=False),
         Menu.SEPARATOR,
-        Item(lambda _: t("Открыть панель", "Open dashboard"), lambda: webbrowser.open(URL), default=True),
+        Item(lambda _: t("Открыть панель", "Open dashboard"), lambda: open_panel(), default=True),
         Item(lambda _: t("Обновить сейчас", "Refresh now"), lambda: monitor.refresh()),
         Item(lambda _: t("Уведомления", "Notifications"),
              lambda: settings.update({"notify": not settings["notify"]}), checked=lambda _: settings["notify"]),
@@ -109,7 +117,7 @@ def main():
     setup_log()
     if running():
         log.info("Уже запущено, открываю панель")
-        webbrowser.open(URL)
+        open_panel()
         return
     settings = config.Settings()
     monitor, projects = Monitor(settings), Projects()
@@ -127,7 +135,7 @@ def main():
         threading.Thread(target=job, daemon=True).start()
     log.info("LimitStick %s: %s", config.VERSION, URL)
     if not config.DEMO and not monitor.key_source and "--quiet" not in sys.argv:
-        webbrowser.open(URL)  # первый запуск: сразу показываем настройку
+        open_panel()  # первый запуск: сразу показываем настройку
     if "--no-tray" in sys.argv:
         stop = threading.Event()
         httpd.on_quit = stop.set
