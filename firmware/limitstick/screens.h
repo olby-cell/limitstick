@@ -267,10 +267,9 @@ void drawOverlay() {
   cv.fillRect(0, 0, 240, 5, mix(C_BG, ovColor, 0.6f + 0.4f * sinf(frame * 0.25f)));
   cv.setTextSize(1);
   cv.setTextDatum(middle_center);
-  cv.setFont(&fonts::FreeSansBold12pt7b);
+  cv.setFont(&FONT_CYR);
   cv.setTextColor(ovColor);
   cv.drawString(ovTitle, 120, 28);
-  cv.setFont(&FONT_CYR);
   cv.setTextColor(C_TEXT);
   String lines[4];
   int n = 0;

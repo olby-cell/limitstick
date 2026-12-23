@@ -8,7 +8,7 @@
 // Кнопка питания, держать  — выключить, с отсчётом 3-2-1
 // Первое нажатие на погасший экран или сигнал только будит и закрывает его.
 //
-// Файлы: pip.h — персонаж, screens.h — экраны, sound.h — сигналы, menu.h — меню, portal.h — Wi-Fi с телефона.
+// Файлы: pip.h — персонаж, screens.h — экраны, sound.h — сигналы, ask.h — ответ на запрос разрешения, menu.h — меню, portal.h — Wi-Fi с телефона.
 
 #include <M5Unified.h>
 #include <U8g2lib.h>   // только шрифт с кириллицей
@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.1";
+const char* FW = "3.2";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -47,8 +47,8 @@ unsigned long fetchedAtMs = 0, lastInput = 0;
 String err = "";
 
 // настройки из панели (запоминаются в стике)
-int  cfgBri = 90, cfgDim = 45, cfgVol = 80, cfgW1 = 20, cfgW2 = 10;
-bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true;
+int  cfgBri = 128, cfgDim = 45, cfgVol = 255, cfgW1 = 20, cfgW2 = 10;
+bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true;
 int  cfgScreens = 1023, cfgPc = 31;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
@@ -95,6 +95,8 @@ void shutdown(const char* why);
 void screenshot();
 void storeConfig();
 void setupPortal();
+void sendAnswer();
+extern String answerQuery;
 const char* L(const char* ru, const char* en) { return cfgRu ? ru : en; }
 void tone(int hz, int ms) { if (cfgVol > 0 && !cfgQuiet) M5.Speaker.tone(hz, ms); }
 void wakeScreen() { lastInput = millis(); if (dimmed) { dimmed = false; M5.Display.setBrightness(cfgBri); } }
@@ -562,9 +564,10 @@ void netTask(void*) {
   bool ok = false;
   for (;;) {
     delay(50);
-    if (portalActive || !(netNow || !last || millis() - last > (!ok || clSt == CL_WORK || clSt == CL_WAIT || style == S_PC ? 2000UL : 4000UL))) continue;
+    if (portalActive || !(netNow || answerQuery.length() || !last || millis() - last > (!ok || clSt == CL_WORK || clSt == CL_WAIT || style == S_PC ? 2000UL : 4000UL))) continue;
     netBusy = true;
     netNow = false;
+    sendAnswer();
     String body;
     int code = -2;
     if (WiFi.status() == WL_CONNECTED) {
@@ -588,6 +591,8 @@ void netTask(void*) {
 
 #include "screens.h"
 #include "sound.h"
+void centerText(const String& s, int y, uint32_t col);
+#include "ask.h"
 #include "menu.h"
 
 bool evOpen[EVENTS] = {};             // сигнал на экране, пока не ответили или не нажали кнопку
@@ -615,6 +620,7 @@ void drawPowerOff() {
 }
 
 void render() {
+  if (askOpen) { drawAsk(); drawPowerOff(); cv.pushSprite(0, 0); frame++; return; }
   if (menuPage) { renderMenu(); drawPowerOff(); cv.pushSprite(0, 0); frame++; return; }
   bool night = offlineSince && cfgClock && everOnline && millis() - offlineSince > 20000;
   if (sessionUsed < 0) { cv.fillScreen(C_BG); drawWaiting(); }
@@ -716,6 +722,7 @@ void applyConfig(JsonObject c) {
   cfgMotion = c["motion"] | true;
   cfgWf = c["wf"] | true;
   cfgHere = c["here"] | true;
+  cfgAwake = c["awake"] | true;
   cfgW1 = c["w1"] | 20;
   cfgW2 = c["w2"] | 10;
   for (int e = 0; e < EVENTS; e++) {
@@ -765,6 +772,8 @@ void applyUsage(JsonDocument& doc) {
   applyConfig(doc["cfg"]);
   applyClaude(doc["claude"]);
   applyPc(doc["pc"]);
+  bool beeped = evOpen[EV_WAIT] && millis() - evAt[EV_WAIT] < 200;
+  if (applyAsk(doc["ask"]) && !beeped) openSignal(EV_WAIT);   // следующий вопрос, пока ждали ответа на прошлый
 
   long ping = doc["ping"] | 0L, msg = doc["msg_id"] | 0L;
   if (lastPing >= 0 && ping != lastPing && ping > 0) {
@@ -871,6 +880,7 @@ void setup() {
   style = constrain((int)prefs.getInt("style", 0), 0, STYLES - 1);
   flipped = prefs.getBool("flip", false);
   swapSides = prefs.getBool("swap", false);
+  loadPair();
   cfgRu = prefs.getBool("ru", true);
   cfgScreens = prefs.getInt("scr", cfgScreens);
   cfgPc = prefs.getInt("pcm", cfgPc);
@@ -906,13 +916,15 @@ void handleButtons() {
   if (a.wasPressed() || b.wasPressed() || p.wasPressed()) {
     bool alarm = false;
     for (bool& o : evOpen) { alarm |= o; o = false; }
-    swallow = dimmed || ovUntil || alarm;       // это нажатие только будит экран или закрывает сигнал
+    // запрос разрешения не закрываем: этими кнопками на него отвечают
+    swallow = dimmed || (!askOpen && (ovUntil || alarm));       // это нажатие только будит экран или закрывает сигнал
     if (alarm) playing = nullptr;
     ovUntil = 0;
     wakeScreen();
   }
   if (b.isPressed() && p.isPressed()) {         // обе боковые вместе
-    if (!chord && menuPage) { menuBack(); tone(2000, 18); }
+    if (!chord && askOpen) { askOpen = false; tone(2000, 18); }
+    else if (!chord && menuPage) { menuBack(); tone(2000, 18); }
     chord = true;
   }
   if (p.isPressed() && !chord && millis() - pwrSince > 3000) shutdown(L("Пока!", "Bye!"));
@@ -920,7 +932,13 @@ void handleButtons() {
     // при таком положении экрана нижней оказывается то одна, то другая боковая кнопка
     bool bLower = flipped != swapSides;
     bool down = bLower ? b.wasClicked() : p.wasClicked(), up = bLower ? p.wasClicked() : b.wasClicked();
-    if (menuPage) {
+    if (askOpen) {
+      if (!answerState) {
+        if (down) askMove(1);
+        if (up) askMove(-1);
+        if (a.wasClicked()) askSelect();
+      }
+    } else if (menuPage) {
       if (down) menuMove(1);
       if (up) menuMove(-1);
       if (a.wasClicked()) menuSelect();
@@ -940,7 +958,9 @@ void handleSerial() {
   else if (k >= '0' && k <= '9') setStyle(k - '0');
   else if (k == 'W') setupPortal();
   else if (k == 'R') netNow = true;
+  else if (k == 'K') readPairKey();
   else if (k == 'M') openMenu(MENU_MAIN);
+  else if (askOpen && (k == 'D' || k == 'U')) askMove(k == 'D' ? 1 : -1);   // листать можно, отвечать только кнопкой
   else if (menuPage && k == 'U') menuMove(-1);
   else if (menuPage && k == 'D') menuMove(1);
   else if (menuPage && k == 'E') menuSelect();
@@ -954,6 +974,7 @@ void loop() {
   handleButtons();
   handleSerial();
   soundLoop();
+  askLoop();
   for (int e = 0; e < EVENTS; e++) {            // повтор сигнала, пока человек не отозвался
     if (!evOpen[e]) continue;
     int rep = sig[e].repeat;
@@ -973,7 +994,8 @@ void loop() {
       px = x; py = y; pz = z;
     }
   }
-  if (cfgDim && !dimmed && millis() - lastInput > cfgDim * 1000UL) {
+  bool stay = askOpen || (cfgAwake && !menuPage && !offlineSince && (style == S_PC || style == S_CLOCK));
+  if (cfgDim && !dimmed && !stay && millis() - lastInput > cfgDim * 1000UL) {
     M5.Display.setBrightness(min(cfgBri, 20));
     dimmed = true;
   }

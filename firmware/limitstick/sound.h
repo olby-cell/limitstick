@@ -18,7 +18,7 @@ const Note* const MELODIES[SOUNDS] = {nullptr, N_DOUBLE, N_TRIPLE, N_SQUEAK, N_M
 enum { EV_WAIT, EV_DONE, EV_LIMIT, EVENTS };
 const char* EV_KEY[EVENTS] = {"wait", "done", "limit"};
 struct Signal { int sound, vol, screen, repeat, night; };
-Signal sig[EVENTS] = {{1, 60, 1, 10, 0}, {4, 60, 1, 0, 0}, {5, 60, 1, 0, 0}};
+Signal sig[EVENTS] = {{1, 100, 1, 10, 0}, {4, 100, 1, 0, 0}, {5, 100, 1, 0, 0}};
 
 const Note* playing = nullptr;
 unsigned long nextNote = 0;

@@ -69,8 +69,9 @@ void buildMenu() {
       add(L("Какие экраны", "Screens"), ">", []() { openMenu(MENU_SCREENS); });
       add(L("Яркость", "Brightness"), String(cfgBri * 100 / 255) + "%", []() {
         cfgBri = nextOf(cfgBri, {26, 64, 90, 128, 191, 255}); M5.Display.setBrightness(cfgBri); saveCfg("bright", cfgBri); });
-      add(L("Гаснет через", "Dim after"), cfgDim ? String(cfgDim) + L(" с", " s") : String(L("никогда", "never")), []() {
+      add(L("Притухает", "Dims after"), cfgDim ? String(cfgDim) + L(" с", " s") : String(L("никогда", "never")), []() {
         cfgDim = nextOf(cfgDim, {0, 15, 45, 120, 600}); saveCfg("dim_after", cfgDim); });
+      toggle(L("ПК не гаснет", "PC never dims"), cfgAwake, "pc_awake");
       toggle(L("Взяли в руки", "Wake on lift"), cfgMotion, "motion_wake");
       add(L("Перевернуть", "Flip"), "", []() {
         flipped = !flipped; prefs.putBool("flip", flipped); M5.Display.setRotation(flipped ? 3 : 1); });
@@ -132,6 +133,7 @@ void buildMenu() {
       menuTitle = L("О стике", "About");
       add("LimitStick", FW, []() {});
       add(L("Заряд", "Battery"), String(batLvl) + "%", []() {});
+      add(L("Ответы с кнопок", "Approvals"), onOff(paired), []() {});
       add("IP", WiFi.localIP().toString(), []() {});
       add(L("Выключить", "Power off"), "", []() { shutdown(L("Пока!", "Bye!")); });
       break;
