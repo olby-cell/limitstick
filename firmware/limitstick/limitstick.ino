@@ -258,11 +258,11 @@ void drawRight(int x0) {
   // заголовок
   float speed = 0.03f + (100 - shownLeft) * 0.0025f;  // чем меньше лимита, тем «нервнее» искра
   starAngle += speed;
-  sparkle(x0 + 5, 9, 6 + sinf(frame * 0.08f), starAngle, C_ACCENT);
+  sparkle(x0 + (gptMain ? 1 : 5), 9, 6 + sinf(frame * 0.08f), starAngle, C_ACCENT);
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(middle_left);
   cv.setTextColor(C_ACCENT);
-  cv.drawString(service(), x0 + 13, 9);
+  cv.drawString(service(), x0 + (gptMain ? 8 : 13), 9);   // «CHATGPT» длиннее: иначе упрётся в значок Wi-Fi
   drawBattery(238, 5, C_TEXT, C_DIM, false);
 
   // таймер сессии

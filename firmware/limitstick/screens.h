@@ -204,6 +204,7 @@ void renderTokens() {
   cv.drawString(L("Токены Claude Code", "Claude Code tokens"), 8, 10);
   drawBattery(234, 5);
   if (tokV[0] < 0) {
+    cv.setFont(&FONT_SM);                  // drawBattery оставляет шрифт без кириллицы
     cv.setTextDatum(middle_center);
     cv.setTextColor(C_DIM);
     cv.drawString(err.length() ? err : String(L("Считаю...", "Counting...")), 120, 74);
@@ -243,6 +244,7 @@ void renderGpt() {
   cv.drawString(L("Лимиты ChatGPT", "ChatGPT limits"), 8, 10);
   drawBattery(234, 5);
   if (!gptOn || gLeft < 0) {
+    cv.setFont(&FONT_SM);
     cv.setTextDatum(middle_center);
     cv.setTextColor(gptOn && gErr.length() ? C_RED : C_DIM);
     cv.drawString(!gptOn ? String(L("Выберите «Оба» в меню", "Choose Both in the menu")) : gErr.length() ? gErr : String(L("Загружаю...", "Loading...")), 120, 74);
