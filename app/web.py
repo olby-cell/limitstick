@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import autostart
+import chatgpt
 import claude
 import config
 import flasher
@@ -102,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {**self.monitor.live(), "hooks": claude.connected(),
                                     "paired": bool(self.monitor.approvals.key) and claude.connected(True)})
         if url.path == "/api/history":
-            return self._send(200, self.monitor.history.series(phone_page.RANGES.get(q.get("range"), 86400)))
+            return self._send(200, (self.monitor.gpt if q.get("svc") == "chatgpt" and self.settings["show"] == "both" else self.monitor.main).history.series(phone_page.RANGES.get(q.get("range"), 86400)))
         if url.path == "/api/insights":
             return self._send(200, self.monitor.insights())
         if url.path == "/api/projects":
@@ -246,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.settings.update(body)
             except ValueError as e:
                 return self._send(400, {"error": "bad_value", "field": str(e)})
-            if "source" in body:
+            if "source" in body or "show" in body:
                 m.refresh()
             return self._send(200, self.settings.values)
         if path == "/api/autostart" and not config.DEMO:
@@ -285,6 +286,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stick/update" and self.stick_update:
             ok = self.stick_update.start()
             return self._send(200 if ok else 400, {"ok": ok})
+        if path == "/api/chatgpt/login" and not config.DEMO:
+            error = chatgpt.login()
+            return self._send(400 if error else 200, {"error": error} if error else {"ok": True})
         if path == "/api/refresh":
             m.refresh()
             return self._send(200, {"ok": True})

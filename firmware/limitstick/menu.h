@@ -67,6 +67,7 @@ void buildMenu() {
     case MENU_SCREEN:
       menuTitle = L("Экран", "Screen");
       add(L("Какие экраны", "Screens"), ">", []() { openMenu(MENU_SCREENS); });
+      add(L("Лимиты", "Limits"), (const char*[]){"Claude", "ChatGPT", L("оба", "both")}[cfgShow], []() { cfgShow = (cfgShow + 1) % 3; saveCfg("show", cfgShow); });
       add(L("Пип", "Pip"), (const char*[]){L("Классика", "Classic"), L("Семечка", "Seed"), L("Колесо", "Wheel"), L("Банка", "Jar")}[cfgPip], []() {
         cfgPip = (cfgPip + 1) % 4; saveCfg("pip_set", cfgPip); });
       add(L("Яркость", "Brightness"), String(cfgBri * 100 / 255) + "%", []() {

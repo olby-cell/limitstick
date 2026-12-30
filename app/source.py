@@ -99,12 +99,16 @@ class DemoSource:
     """Выдуманные данные для показа. Панель и стик помечают их словом DEMO."""
     name = "demo"
 
+    def __init__(self, shift=0):
+        self.shift = shift           # у ChatGPT свои выдуманные числа
+
+    def at(self, t):
+        x = int(t) + self.shift
+        return {"session_used": demo_used(x), "session_reset": (x // 18000 + 1) * 18000 - self.shift,
+                "week_used": demo_week(x), "week_reset": (x // 604800 + 1) * 604800 - self.shift, "ts": int(t)}
+
     def fetch(self):
-        now = time.time()
-        reset = (int(now) // 18000 + 1) * 18000
-        used = demo_used(now)
-        week = (int(now) // 604800 + 1) * 604800
-        return {"session_used": used, "session_reset": reset, "week_used": demo_week(now), "week_reset": week, "ts": int(now)}
+        return self.at(time.time())
 
 
 def demo_used(t):

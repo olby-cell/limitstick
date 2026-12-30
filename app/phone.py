@@ -197,7 +197,7 @@ class Phone:
     def _history(a, m):
         if a.get("range") not in tuple(RANGES):
             raise bad("range")
-        return {"points": m.history.series(RANGES[a["range"]], 200)[-200:]}
+        return {"points": m.main.history.series(RANGES[a["range"]], 200)[-200:]}
 
     def _values(self):
         now = self.settings.values

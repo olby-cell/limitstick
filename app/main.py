@@ -75,7 +75,7 @@ def run_tray(monitor, settings, httpd):
         return ru if settings["lang"] == "ru" else en
 
     def status():
-        cur, _, err, _, now = monitor.snapshot()
+        cur, _, err, _, now = monitor.main.snapshot()
         if err or not cur:
             return t("Лимиты пока не получены", "No usage data yet")
         s = max(0, cur["session_reset"] - now)
@@ -101,12 +101,12 @@ def run_tray(monitor, settings, httpd):
     )
 
     def update():
-        cur, _, err, _, _ = monitor.snapshot()
+        cur, _, err, _, _ = monitor.main.snapshot()
         icon.icon = icon_image(cur, err)
         icon.title = ("DEMO · " if config.DEMO else "") + "LimitStick: " + status()
         icon.update_menu()
 
-    cur, _, err, _, _ = monitor.snapshot()
+    cur, _, err, _, _ = monitor.main.snapshot()
     icon = pystray.Icon("limitstick", icon_image(cur, err), "LimitStick", menu)
     monitor.listeners.append(update)
     httpd.on_quit = icon.stop
@@ -166,7 +166,7 @@ def main():
                 log.exception("Журналы Claude Code")
             time.sleep(120)
 
-    for job in (httpd.serve_forever, discovery, monitor.run, monitor.pc.run, monitor.uac.run, updates.run, scan):
+    for job in (httpd.serve_forever, discovery, monitor.run, monitor.gpt.run, monitor.pc.run, monitor.uac.run, updates.run, scan):
         threading.Thread(target=job, daemon=True).start()
     log.info("LimitStick %s: %s", config.VERSION, URL)
     if not config.DEMO and not monitor.key_source and "--quiet" not in sys.argv:

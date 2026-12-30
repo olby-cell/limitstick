@@ -18,7 +18,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
-const char* FW = "3.9";
+const char* FW = "4.1";
 const uint16_t DISCOVERY_PORT = 8771;
 
 // ---------- палитра (RGB888) ----------
@@ -40,6 +40,13 @@ Preferences prefs;
 int  sessionUsed = -1, weekUsed = -1, prevLeft = -1, prevWeek = -1, proj = -1;
 long sessionReset = 0, weekReset = 0, serverNow = 0, etaAt = 0, tzOff = 0, warnedReset = 0;
 float rate = -1;
+bool gptMain = false;                 // главные лимиты сейчас от ChatGPT
+long win = 18000;                     // длина главного окна, с
+// ChatGPT рядом с Claude, когда в настройках выбраны оба
+bool gptOn = false;
+int  gLeft = -1, gWeek = -1, gPrev = -1, gPrevWeek = -1;
+long gReset = 0, gWeekReset = 0, gWin = 18000;
+String gErr = "";
 int8_t sparkV[60];
 int  sparkN = 0;
 bool demo = false;
@@ -51,7 +58,7 @@ String err = "";
 int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10, cfgK1 = 20, cfgK2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
 int  cfgPip = 0, cfgParty = 10;       // набор сценок и сколько секунд Пип радуется
-int  cfgScreens = 2047, cfgPc = 31;   // по биту на экран и на датчик
+int  cfgScreens = 4095, cfgPc = 31, cfgShow = 0;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
 // чем занят Claude
@@ -81,10 +88,12 @@ float shownLeft = 0, shownWeek = 0, starAngle = 0;
 bool flipped = false, swapSides = false, dimmed = false;
 uint32_t frame = 0;
 int style = 0;
-const int STYLES = 11, S_CLOCK = 8, S_PC = 9;
+const int STYLES = 12, S_CLOCK = 8, S_PC = 9, S_GPT = 11;
 double tokV[3] = {-1, -1, -1};          // токены: сегодня, 7 дней, всё время
 long tokSince = 0;
-const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "PIP", "CLOCK", "PC", "TOKENS"};
+const char* STYLE_NAMES[STYLES] = {"ORBIT", "TERMINAL", "BLOCK", "CELL", "CLASSIC", "FORECAST", "GRAPH", "PIP", "CLOCK", "PC", "TOKENS", "CHATGPT"};
+const char* service() { return gptMain ? "CHATGPT" : "CLAUDE"; }
+String winName(long w) { return w == 604800 ? String("WEEK") : w >= 86400 ? String(w / 86400) + "D" : String(w / 3600) + "H"; }
 unsigned long toastUntil = 0;
 int  batLvl = 0;
 bool batChg = false;
@@ -240,7 +249,7 @@ void drawRing(int cx, int cy) {
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(middle_center);
   cv.setTextColor(C_DIM);
-  cv.drawString("LEFT  5H", cx, cy + 22);
+  cv.drawString("LEFT  " + winName(win), cx, cy + 22);
 }
 
 void drawRight(int x0) {
@@ -253,7 +262,7 @@ void drawRight(int x0) {
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(middle_left);
   cv.setTextColor(C_ACCENT);
-  cv.drawString("CLAUDE", x0 + 13, 9);
+  cv.drawString(service(), x0 + 13, 9);
   drawBattery(238, 5, C_TEXT, C_DIM, false);
 
   // таймер сессии
@@ -262,8 +271,10 @@ void drawRight(int x0) {
   long s = sessionReset > now ? sessionReset - now : 0;
   char t[12];
   if (sessionReset == 0) snprintf(t, sizeof(t), "--:--");
+  else if (s >= 86400) snprintf(t, sizeof(t), "%ldd %ldh", s / 86400, (s % 86400) / 3600);
   else snprintf(t, sizeof(t), "%ld:%02ld", s / 3600, (s % 3600) / 60);
-  cv.setFont(&fonts::FreeSansBold18pt7b);
+  if (s >= 86400) cv.setFont(&fonts::FreeSansBold12pt7b);
+  else cv.setFont(&fonts::FreeSansBold18pt7b);
   cv.setTextDatum(top_left);
   cv.setTextColor(C_TEXT);
   cv.drawString(t, x0 - 1, 34);
@@ -271,8 +282,8 @@ void drawRight(int x0) {
   if (sessionReset) {
     cv.fillCircle(232, 56, 2, (frame / 15) % 2 ? C_ACCENT : C_TRACK);
   }
-  // прогресс 5-часового окна
-  float elapsed = sessionReset ? 1.f - constrain(s / 18000.f, 0.f, 1.f) : 0;
+  // прогресс окна
+  float elapsed = sessionReset ? 1.f - constrain(s / (float)win, 0.f, 1.f) : 0;
   cv.fillRoundRect(x0, 66, 104, 3, 1, C_TRACK);
   cv.fillRoundRect(x0, 66, (int)(104 * elapsed), 3, 1, C_ACCENT);
 
@@ -310,7 +321,8 @@ void drawWaiting();       // ниже, рисует Пипа
 // ---------- общие данные для стилей ----------
 long sessLeftSec() { long n = nowSec(); return sessionReset > n ? sessionReset - n : 0; }
 long weekLeftSec() { long n = nowSec(); return weekReset > n ? weekReset - n : 0; }
-String hm(long s) { char b[12]; snprintf(b, sizeof(b), "%ld:%02ld", s / 3600, (s % 3600) / 60); return b; }
+String weekStr(long s);
+String hm(long s) { if (s >= 86400) return weekStr(s); char b[12]; snprintf(b, sizeof(b), "%ld:%02ld", s / 3600, (s % 3600) / 60); return b; }
 String weekStr(long s) {
   char b[16];
   if (s >= 86400) snprintf(b, sizeof(b), "%ldd %ldh", s / 86400, (s % 86400) / 3600);
@@ -327,8 +339,8 @@ void renderTerminal() {
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(top_left);
   cv.setTextColor(G);
-  cv.drawString("> claude --limit", 4, 4);
-  if ((frame / 15) % 2) cv.fillRect(4 + 6 * 17, 4, 6, 8, G);  // курсор
+  cv.drawString(gptMain ? "> chatgpt --limit" : "> claude --limit", 4, 4);
+  if ((frame / 15) % 2) cv.fillRect(4 + 6 * (gptMain ? 18 : 17), 4, 6, 8, G);  // курсор
   drawBattery(238, 3, G, GD);
 
   float left = shownLeft;
@@ -343,7 +355,8 @@ void renderTerminal() {
   cv.setTextColor(GD);
   cv.drawString("SESSION %", 6, 74);
 
-  cv.setFont(&fonts::Font7);
+  if (sessLeftSec() >= 86400) cv.setFont(&fonts::Font4);   // в Font7 нет букв
+  else cv.setFont(&fonts::Font7);
   cv.setTextDatum(top_right);
   cv.setTextColor(G);
   cv.drawString(sessionReset ? hm(sessLeftSec()) : String("--:--"), 236, 22);
@@ -379,7 +392,7 @@ void renderBlock() {
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(top_left);
   cv.setTextColor(INK);
-  cv.drawString("CLAUDE / 5H LEFT", 8, 6);
+  cv.drawString(String(service()) + " / " + winName(win) + " LEFT", 8, 6);
   drawBattery(234, 5, INK, INK2);
 
   char num[6];
@@ -446,13 +459,14 @@ void renderCell() {
   cv.setFont(&fonts::Font0);
   cv.setTextDatum(top_left);
   cv.setTextColor(C_ACCENT);
-  cv.drawString("CLAUDE CHARGE", 8, 8);
+  cv.drawString(String(service()) + " CHARGE", 8, 8);
   drawBattery(238, 5);
 
   const int RX = 166;
   cv.setTextColor(C_DIM);
   cv.drawString("RESET", RX, 30);
-  cv.setFont(&fonts::FreeSansBold12pt7b);
+  if (sessLeftSec() >= 86400) cv.setFont(&fonts::FreeSansBold9pt7b);
+  else cv.setFont(&fonts::FreeSansBold12pt7b);
   cv.setTextColor(C_TEXT);
   cv.drawString(sessionReset ? hm(sessLeftSec()) : String("--:--"), RX, 42);
 
@@ -489,7 +503,7 @@ void renderClassic() {
   cv.setTextColor(TFT_LIGHTGREY);
   cv.setTextSize(1);
   cv.setCursor(6, 4);
-  cv.print("SESSION (5h)");
+  cv.printf("%s (%s)", service(), winName(win).c_str());
 
   cv.setTextColor(classicColor(sLeft));
   cv.setTextSize(5);
@@ -499,9 +513,10 @@ void renderClassic() {
   cv.setTextColor(TFT_WHITE);
   cv.setTextSize(2);
   cv.setCursor(150, 22);
-  cv.printf("%ldh", sSec / 3600);
+  cv.printf(sSec >= 86400 ? "%ldd" : "%ldh", sSec >= 86400 ? sSec / 86400 : sSec / 3600);
   cv.setCursor(150, 44);
-  cv.printf("%02ldm", (sSec % 3600) / 60);
+  if (sSec >= 86400) cv.printf("%ldh", (sSec % 86400) / 3600);
+  else cv.printf("%02ldm", (sSec % 3600) / 60);
 
   classicBar(6, 64, 228, 14, sLeft, classicColor(sLeft));
 
@@ -666,6 +681,7 @@ void render() {
     case 8:  renderClock(); break;
     case 9:  renderPc(); break;
     case 10: renderTokens(); break;
+    case S_GPT: renderGpt(); break;
     default: cv.fillScreen(C_BG); drawRing(64, 72); drawRight(130); break;
   }
   if (demo && sessionUsed >= 0) {
@@ -774,11 +790,11 @@ void applyConfig(JsonObject c) {
     JsonArray a = c[EV_KEY[e]];
     if (a.size() == 5) sig[e] = {constrain(a[0].as<int>(), 0, SOUNDS - 1), a[1], a[2], a[3], a[4]};
   }
-  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty;
+  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty, show = c["show"] | 0;
   bool clk = c["clock"] | cfgClock, ru = c["ru"] | cfgRu;
-  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty) return;
+  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty && show == cfgShow) return;
   if (bri != cfgBri) { wakeScreen(); M5.Display.setBrightness(bri); }
-  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party;
+  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party; cfgShow = constrain(show, 0, 2);
   storeConfig();
   menuDirty = true;
 }
@@ -829,6 +845,34 @@ void applyPc(JsonArray a) {
   pcHead = (pcHead + 1) % PC_HIST;
 }
 
+const char* errText(const String& ec) {
+  return ec == "cookie" ? "update session key" : ec == "cloudflare" ? "claude.ai blocked" : ec == "net" ? "PC: no internet"
+       : ec == "init" ? "loading..." : ec == "no_source" ? "finish setup on PC" : ec == "no_codex" ? "install Codex on PC"
+       : ec == "codex_login" ? "sign in on PC" : ec == "no_limits" ? "no limits on plan" : ec == "codex_fail" ? "Codex error"
+       : gptMain ? "ChatGPT error" : "claude.ai error";
+}
+
+void stepStyle(int d);
+
+void applyGpt(JsonObject g) {                  // второй сервис: приходит, только когда показываем оба
+  gptOn = !g.isNull();
+  if (!gptOn) {
+    gLeft = gWeek = gPrev = gPrevWeek = -1;
+    if (style == S_GPT && (cfgScreens & ~(1 << S_GPT))) stepStyle(1);
+    return;
+  }
+  gErr = g["ok"] | false ? "" : errText(g["error"] | "");
+  if (g["left"].isNull()) { gLeft = -1; return; }
+  gLeft = g["left"]; gWeek = g["week_left"] | -1;
+  gReset = g["reset"] | 0L; gWeekReset = g["week_reset"] | 0L; gWin = g["win"] | 18000L;
+  if (gErr.length()) return;
+  auto low = [](int was, int now, int a, int b) { return was >= 0 && ((was > b && now <= b) || (was > a && now <= a)); };
+  if (gPrev >= 0 && gLeft - gPrev >= 30) { overlay(L("ChatGPT: лимит снова есть", "ChatGPT limit is back"), String(gLeft) + L("% доступно", "% available"), C_GREEN, 8000); openSignal(EV_LIMIT); }
+  else if (low(gPrev, gLeft, cfgW1, cfgW2)) { overlay(String("ChatGPT: ") + gLeft + "%", L("сброс через ", "resets in ") + hm(max(0L, gReset - nowSec())), gLeft <= cfgW2 ? C_RED : C_AMBER, 8000); openSignal(EV_LIMIT); }
+  else if (gWin <= 86400 && low(gPrevWeek, gWeek, cfgK1, cfgK2)) { overlay(L("ChatGPT, неделя: ", "ChatGPT week: ") + String(gWeek) + "%", L("сброс через ", "resets in ") + weekStr(max(0L, gWeekReset - nowSec())), gWeek <= cfgK2 ? C_RED : C_AMBER, 8000); openSignal(EV_LIMIT); }
+  gPrev = gLeft; gPrevWeek = gWeek;
+}
+
 void applyUsage(JsonDocument& doc) {
   serverNow = doc["now"];
   tzOff = doc["tz"];
@@ -861,10 +905,16 @@ void applyUsage(JsonDocument& doc) {
   lastPing = ping;
   lastMsg = msg;
 
+  bool gm = doc["svc"] == "chatgpt";
+  if (gm != gptMain) {                                    // сменили сервис: прежние числа не его
+    gptMain = gm;
+    sessionUsed = weekUsed = prevLeft = prevWeek = -1;
+    warnedReset = 0;
+  }
+  applyGpt(doc["gpt"]);
+
   if (!doc["ok"]) {                                       // приложение работает, но лимитов нет
-    String ec = doc["error_code"] | "";
-    err = ec == "cookie" ? "update session key" : ec == "cloudflare" ? "claude.ai blocked" : ec == "net" ? "PC: no internet"
-        : ec == "init" ? "loading..." : ec == "no_source" ? "finish setup on PC" : "claude.ai error";
+    err = errText(doc["error_code"] | "");
     return;
   }
   err = "";
@@ -872,6 +922,7 @@ void applyUsage(JsonDocument& doc) {
   weekUsed     = doc["week_used"];
   sessionReset = doc["session_reset"];
   weekReset    = doc["week_reset"];
+  win = max(3600L, doc["win"] | 18000L);
   rate  = doc["rate"] | -1.f;
   proj  = doc["proj"] | -1;
   etaAt = doc["eta"] | 0L;
@@ -881,18 +932,18 @@ void applyUsage(JsonDocument& doc) {
   int left = 100 - sessionUsed;
   if (prevLeft >= 0) {
     if (left - prevLeft >= 30) { overlay(L("Лимит вернулся!", "Limit is back!"), String(left) + L("% доступно", "% available"), C_GREEN, 8000); openSignal(EV_LIMIT); }
-    else if (prevLeft > cfgW2 && left <= cfgW2) { overlay(L("Осталось ", "Left: ") + String(left) + "%", L("сброс в ", "reset at ") + clockStr(sessionReset), C_RED, 8000); openSignal(EV_LIMIT); }
-    else if (prevLeft > cfgW1 && left <= cfgW1) { overlay(L("Осталось ", "Left: ") + String(left) + "%", L("сброс в ", "reset at ") + clockStr(sessionReset), C_AMBER, 6000); openSignal(EV_LIMIT); }
+    else if (prevLeft > cfgW2 && left <= cfgW2) { overlay(L("Осталось ", "Left: ") + String(left) + "%", L("сброс в ", "reset at ") + whenStr(sessionReset), C_RED, 8000); openSignal(EV_LIMIT); }
+    else if (prevLeft > cfgW1 && left <= cfgW1) { overlay(L("Осталось ", "Left: ") + String(left) + "%", L("сброс в ", "reset at ") + whenStr(sessionReset), C_AMBER, 6000); openSignal(EV_LIMIT); }
     else if (cfgWf && etaAt && sessionUsed >= 40 && sessionReset - etaAt >= 900 && abs(warnedReset - sessionReset) > 120) {
       warnedReset = sessionReset;
-      overlay(L("Помедленнее", "Slow down"), L("лимит кончится в ", "runs out at ") + clockStr(etaAt), C_AMBER, 8000);
+      overlay(L("Помедленнее", "Slow down"), L("лимит кончится в ", "runs out at ") + whenStr(etaAt), C_AMBER, 8000);
       openSignal(EV_LIMIT);
     }
   }
   prevLeft = left;
 
   int wl = 100 - weekUsed;
-  if (prevWeek >= 0 && ((prevWeek > cfgK2 && wl <= cfgK2) || (prevWeek > cfgK1 && wl <= cfgK1))) {
+  if (win <= 86400 && prevWeek >= 0 && ((prevWeek > cfgK2 && wl <= cfgK2) || (prevWeek > cfgK1 && wl <= cfgK1))) {
     overlay(L("Неделя: осталось ", "Week left: ") + String(wl) + "%", L("сброс через ", "resets in ") + weekStr(weekLeftSec()), wl <= cfgK2 ? C_RED : C_AMBER, 8000);
     openSignal(EV_LIMIT);
   }
@@ -937,7 +988,7 @@ void setStyle(int s) {
 
 void stepStyle(int d) {                       // листаем только включённые экраны
   int s = style;
-  do s = (s + d + STYLES) % STYLES; while (!(cfgScreens >> s & 1) && s != style);
+  do s = (s + d + STYLES) % STYLES; while ((!(cfgScreens >> s & 1) || (s == S_GPT && !gptOn)) && s != style);
   setStyle(s);
 }
 
@@ -1036,6 +1087,7 @@ void handleSerial() {
   if (k == 'S') screenshot();
   else if (k >= '0' && k <= '9') setStyle(k - '0');
   else if (k == 'T') setStyle(10);
+  else if (k == 'G') setStyle(S_GPT);
   else if (k == 'W') setupPortal();
   else if (k == 'R') netNow = true;
   else if (k == 'K') readPairKey();

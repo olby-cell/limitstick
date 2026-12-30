@@ -18,6 +18,15 @@ String fitLine(String s, int width) {
 tm localTm(long epoch) { time_t t = (time_t)epoch + tzOff; tm r; gmtime_r(&t, &r); return r; }
 String clockStr(long epoch) { tm r = localTm(epoch); char b[8]; snprintf(b, sizeof(b), "%02d:%02d", r.tm_hour, r.tm_min); return b; }
 
+// окно длиннее суток: одного времени мало, показываем день
+String whenStr(long epoch) {
+  if (win <= 86400) return clockStr(epoch);
+  tm r = localTm(epoch);
+  char b[8];
+  snprintf(b, sizeof(b), "%02d.%02d", r.tm_mday, r.tm_mon + 1);
+  return b;
+}
+
 void header(const char* title) {
   cv.fillScreen(C_BG);
   cv.setFont(&fonts::Font0);
@@ -41,9 +50,9 @@ void renderForecast() {
   long now = nowSec(), left = sessLeftSec();
   bool out = etaAt > 0 && etaAt > now && left > 0, empty = sessionUsed >= 100 && left > 0;
   uint32_t col = empty ? C_RED : out ? C_AMBER : C_GREEN;
-  String big = !left ? "READY" : empty ? "EMPTY" : out ? clockStr(etaAt) : rate < 0 ? "LEARNING" : "ENOUGH";
-  String sub = !left ? "full limit, start any time" : empty ? "back at " + clockStr(sessionReset)
-             : out ? "limit runs out at this time" : rate < 0 ? "need ~10 min of data"
+  String big = !left ? "READY" : empty ? "EMPTY" : out ? whenStr(etaAt) : rate < 0 ? "LEARNING" : "ENOUGH";
+  String sub = !left ? "full limit, start any time" : empty ? "back at " + whenStr(sessionReset)
+             : out ? win > 86400 ? "limit runs out on this day" : "limit runs out at this time" : rate < 0 ? win > 86400 ? "need more data" : "need ~10 min of data"
              : String("about ") + (100 - proj) + "% left at reset";
   cv.setFont(&fonts::FreeSansBold18pt7b);
   cv.setTextDatum(middle_left);
@@ -65,7 +74,7 @@ void renderForecast() {
   cv.setTextDatum(top_left);
   cv.drawString("now", X, Y + 14);
   cv.setTextDatum(top_right);
-  if (left) cv.drawString("reset " + clockStr(sessionReset), X + W, Y + 14);
+  if (left) cv.drawString("reset " + whenStr(sessionReset), X + W, Y + 14);
 
   float safe = left ? (100 - sessionUsed) * 3600.f / max(left, 60L) : 0;
   footer(rate < 0 || !left ? "week reset " + weekStr(weekLeftSec())
@@ -102,10 +111,10 @@ void renderGraph() {
   }
   long left = sessLeftSec();
   if (left) {
-    float cur = 60.f * (1 - left / 18000.f);
+    float cur = 60.f * (1 - left / (float)win);
     int cx = px(cur), cy = py(100 - sessionUsed);
     if (rate >= 0) {
-      float ei = etaAt > nowSec() ? 60.f * (1 - (sessionReset - etaAt) / 18000.f) : 60.f;
+      float ei = etaAt > nowSec() ? 60.f * (1 - (sessionReset - etaAt) / (float)win) : 60.f;
       float el = etaAt > nowSec() ? 0 : 100 - proj;
       int ex = px(ei), ey = py(el);
       for (int k = 0; k < 40; k++) {              // бегущий пунктир
@@ -118,9 +127,9 @@ void renderGraph() {
     cv.fillCircle(cx, cy, 3, col);
     cv.setTextColor(C_DIM);
     cv.setTextDatum(middle_left);
-    cv.drawString(clockStr(sessionReset - 18000), X, Y + H + 7);
+    cv.drawString(whenStr(sessionReset - win), X, Y + H + 7);
     cv.setTextDatum(middle_right);
-    cv.drawString(clockStr(sessionReset), X + W, Y + H + 7);
+    cv.drawString(whenStr(sessionReset), X + W, Y + H + 7);
   }
   footer(String(100 - sessionUsed) + "% left, reset in " + (left ? hm(left) : String("--:--")), C_TEXT);
 }
@@ -151,7 +160,7 @@ void renderPip() {
     line = L("В фоне ", "Background ") + String(t);
   } else {                                       // после «готово» и без дела Пип спит; без лимита — с пустыми щеками
     drawScene(PS_REST, empty ? 0 : ch, empty);
-    line = empty ? L("Сплю до ", "Asleep till ") + clockStr(sessionReset) : left <= 20 && (frame / 240) % 2 ? L("Щёки худеют", "Getting thin") : L("Отдыхаю", "Resting");
+    line = empty ? L("Сплю до ", "Asleep till ") + whenStr(sessionReset) : left <= 20 && (frame / 240) % 2 ? L("Щёки худеют", "Getting thin") : L("Отдыхаю", "Resting");
   }
   cv.setTextSize(1);
   cv.fillRoundRect(130, 22, 106, 24, 8, C_TRACK);
@@ -221,6 +230,49 @@ void renderTokens() {
     cv.setFont(&fonts::FreeSansBold12pt7b);
     if (cv.textWidth(n) > 150) cv.setFont(&fonts::FreeSansBold9pt7b);
     cv.drawString(n, 231, y + 17);
+  }
+}
+
+// ---------- CHATGPT: второй сервис рядом с Claude ----------
+void renderGpt() {
+  cv.fillScreen(C_BG);
+  cv.setTextSize(1);
+  cv.setFont(&FONT_SM);
+  cv.setTextDatum(middle_left);
+  cv.setTextColor(C_ACCENT);
+  cv.drawString(L("Лимиты ChatGPT", "ChatGPT limits"), 8, 10);
+  drawBattery(234, 5);
+  if (!gptOn || gLeft < 0) {
+    cv.setTextDatum(middle_center);
+    cv.setTextColor(gptOn && gErr.length() ? C_RED : C_DIM);
+    cv.drawString(!gptOn ? String(L("Выберите «Оба» в меню", "Choose Both in the menu")) : gErr.length() ? gErr : String(L("Загружаю...", "Loading...")), 120, 74);
+    return;
+  }
+  bool one = gWin > 86400;                 // на плане только недельный лимит
+  for (int i = 0; i < (one ? 1 : 2); i++) {
+    int y = 22 + i * 50, left = i ? gWeek : gLeft;
+    long len = i ? 604800 : gWin, rest = max(0L, (i ? gWeekReset : gReset) - nowSec());
+    uint32_t col = levelColor(left);
+    cv.fillRoundRect(2, y, 236, 46, 6, C_CARD);
+    cv.setFont(&FONT_SM);
+    cv.setTextDatum(middle_left);
+    cv.setTextColor(C_TEXT);
+    cv.drawString(len == 604800 ? String(L("Неделя", "Week")) : len >= 86400 ? String(len / 86400) + L(" дн.", " days") : String(len / 3600) + L(" часов", " hours"), 9, y + 11);
+    cv.setTextColor(C_DIM);
+    cv.drawString(rest ? L("сброс через ", "resets in ") + hm(rest) : String(L("лимит полный", "full limit")), 9, y + 26);
+    cv.setFont(&fonts::FreeSansBold18pt7b);
+    cv.setTextDatum(middle_right);
+    cv.setTextColor(col);
+    cv.drawString(String(left) + "%", 231, y + 19);
+    cv.fillRoundRect(9, y + 37, 222, 5, 2, C_TRACK);
+    int w = 222 * constrain(left, 0, 100) / 100;
+    if (w > 4) cv.fillRoundRect(9, y + 37, w, 5, 2, col);
+  }
+  if (gErr.length()) {
+    cv.setFont(&fonts::Font0);
+    cv.setTextDatum(middle_left);
+    cv.setTextColor(C_RED);
+    cv.drawString(gErr, 8, 128);
   }
 }
 

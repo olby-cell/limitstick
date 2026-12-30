@@ -16,7 +16,7 @@ Pip lives on an M5StickC Plus2, a pocket-sized screen with buttons. His cheeks a
 
 ## What it does
 
-- **Limits:** the 5-hour and weekly limits, a forecast of whether they last until the reset, history and charts.
+- **Limits:** the 5-hour and weekly limits, a forecast of whether they last until the reset, history and charts. For Claude, ChatGPT or both, your choice.
 - **Signals:** a double beep when Claude needs your answer, a melody when it is done. Sound, volume, repeat and quiet hours are set separately for each event.
 - **Answer from the stick:** see what Claude wants to do, then allow or deny it with a button.
 - **PC load:** NVIDIA GPU load, temperature and memory, CPU and RAM.
@@ -70,9 +70,21 @@ LimitStick can read your limits in two ways:
 - **With a session key from claude.ai.** Works with the Claude app and the website. The key gives access to your account, so it is encrypted with Windows, stays on your computer and is only ever sent to claude.ai. This way uses an internal claude.ai address that may change without notice, and it is up to you to decide whether it fits the terms you use Claude under.
 - **Without a key.** Claude Code in the terminal reports limits through its [status line](https://code.claude.com/docs/en/statusline). Data updates only while you work there.
 
+## ChatGPT limits
+
+They come from [Codex](https://learn.chatgpt.com/docs/app-server.md), the official OpenAI app that shares its limit with ChatGPT. No browser key is needed.
+
+1. Install Codex: `winget install OpenAI.Codex`.
+2. In the dashboard open Settings → "Whose limits to show" and choose "ChatGPT only" or "Claude and ChatGPT".
+3. Press "Sign in to ChatGPT" and sign in in your browser.
+
+LimitStick asks Codex for percentages and reset times every two minutes. Codex keeps the sign-in, LimitStick never reads it. When both are shown, the main screens stay with Claude, and ChatGPT gets its own stick screen and its own card in the dashboard and on the phone. Regular chat messages may not count towards this limit. Signals and tokens by project work with Claude Code only.
+
+## Signals and data
+
 Signals use [Claude Code hooks](https://code.claude.com/docs/en/hooks). They are added when LimitStick starts and removed when it closes. Your other settings are not touched.
 
-LimitStick has no server and no analytics. It connects to claude.ai for your limits and to GitHub to check for updates, and you can turn the update check off.
+LimitStick has no server and no analytics. It connects to claude.ai for your Claude limits and to GitHub to check for updates, and you can turn the update check off.
 
 ## Devices
 

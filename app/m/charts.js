@@ -102,7 +102,8 @@ function put(to, ...kids) {
 
 // ---------- сколько оставалось ----------
 function drawLine() {
-  const to = box.line, i = +metric, sec = RANGES[range], data = hist[range], T = now(), x0 = T - sec;
+  const wide = (home() || {}).win > 86400, to = box.line, i = wide ? 2 : +metric, sec = RANGES[range], data = hist[range], T = now(), x0 = T - sec;
+  box.metric.hidden = wide;            // окно одно, выбирать не из чего
   if (!data) return nothing(to, false);
   const pts = data.filter(p => p[0] >= x0).map(p => [p[0], Math.max(0, Math.min(100, 100 - p[i]))]);
   if (!pts.length) return nothing(to, true);
@@ -278,7 +279,7 @@ function build() {
   const m = UI.seg([["1", t("5 часов", "5 hours")], ["2", t("Неделя", "Week")]], metric, v => { metric = String(v); sel.line = null; draw(); });
   const r = UI.seg([["5h", t("5 ч", "5h")], ["24h", t("24 ч", "24h")], ["7d", t("7 дн.", "7d")], ["30d", t("30 дн.", "30d")]], range,
     v => { range = v; sel.line = null; fail = null; draw(); load(); });
-  m.setAttribute("aria-label", t("Лимит", "Limit")); r.setAttribute("aria-label", t("Отрезок времени", "Time range"));
+  box.metric = m; m.setAttribute("aria-label", t("Лимит", "Limit")); r.setAttribute("aria-label", t("Отрезок времени", "Time range"));
   root.replaceChildren(
     UI.card(names.line, tools(m, r, tableButton("line", names.line)), box.line),
     UI.card(names.days, tools(tableButton("days", names.days)), box.days),

@@ -59,7 +59,7 @@ From an app in demo mode (`LIMITSTICK_DEMO=1`), with `spark` shortened:
 
 ```json
 {
-  "now": 1798048847, "tz": 7200, "demo": true,
+  "now": 1798048847, "tz": 7200, "svc": "claude", "demo": true,
   "ping": 0, "msg_id": 0, "msg": "", "test_id": 0, "test": "",
   "claude": {
     "st": "bg", "sec": 207, "project": "online-shop", "count": 1, "repeat": false,
@@ -69,12 +69,12 @@ From an app in demo mode (`LIMITSTICK_DEMO=1`), with `spark` shortened:
   "cfg": {
     "bri": 128, "dim": 0, "vol": 255, "quiet": false, "clock": false, "motion": true,
     "w1": 20, "w2": 10, "wf": true, "k1": 20, "k2": 10, "ru": true,
-    "scr": 2047, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
+    "scr": 4095, "show": 0, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
     "wait": [1, 100, 1, 10, 0], "done": [4, 100, 1, 0, 0], "limit": [5, 100, 1, 0, 0],
     "uac": [2, 100, 1, 10, 0], "bg": [7, 100, 1, 0, 0]
   },
   "pc": [-1, -1, 0, 0, -1, -1, 0, 0],
-  "ok": true,
+  "ok": true, "win": 18000,
   "session_used": 61, "session_reset": 1798056000,
   "week_used": 79, "week_reset": 1798070400,
   "rate": 26.8, "eta": 1798054068, "proj": 100, "wproj": 82,
@@ -91,6 +91,9 @@ All times are Unix time in seconds, UTC.
 | Field | Type | Meaning |
 |---|---|---|
 | `ok` | boolean | `true`: the fields below are present. `false`: they are all missing and `error_code` is present |
+| `svc` | `claude` or `chatgpt` | Whose limits the fields of this section describe. Always present since 4.1. When it changes, forget the previous values, or the change will look like a reset |
+| `win` | integer, seconds | Length of the main window: 18000 for 5 hours. ChatGPT plans that have only a weekly limit give 604800, and then the `session_` and `week_` fields describe the same window. Wherever this document says "5-hour limit", read "main window" |
+| `gpt` | object | ChatGPT limits next to Claude. Present only when both services are shown, also when `ok` is `false`. See below |
 | `session_used` | integer, % | Used part of the 5-hour limit. Left = 100 - used |
 | `session_reset` | number | When the 5-hour limit resets. `0`: no active window or time unknown |
 | `week_used` | integer, % | Used part of the weekly limit |
@@ -100,7 +103,7 @@ All times are Unix time in seconds, UTC.
 | `proj` | integer, % | Expected use at the 5-hour reset, at most 100. `-1`: not enough data |
 | `wproj` | integer, % | Expected use at the weekly reset, at most 999. `-1`: no forecast, including the first 10% of the week |
 | `tok` | array of 4 numbers | Claude Code tokens without cache reads: today, 7 days, all time, and the Unix time the count starts from. Missing until the logs have been read. The numbers can exceed 32 bits |
-| `spark` | array of integers, % | Use in the current 5-hour window, one value per 5 minutes from its start, up to 60 values. `-1`: no data for that slot. Empty array: no active window |
+| `spark` | array of integers, % | Use in the current 5-hour window, split into 60 equal slots (5 minutes each in a 5-hour window), from its start until now. `-1`: no data for that slot. Empty array: no active window |
 
 `error_code` is one of:
 
@@ -113,7 +116,20 @@ All times are Unix time in seconds, UTC.
 | `cloudflare` | The request was blocked by Cloudflare |
 | `busy` | claude.ai answered "too many requests" |
 | `http` | Another unexpected answer from claude.ai |
+| `no_codex` | ChatGPT: Codex is not installed on the PC |
+| `codex_login` | ChatGPT: Codex is not signed in |
+| `codex_fail` | ChatGPT: Codex did not answer or could not get the limits |
+| `no_limits` | ChatGPT: the plan has no limits to show |
 | `other` | Any other error |
+
+`gpt` has `ok` and `error` (a code from this table or `null`). Once the limits have been read, it also has the fields below, and keeps the last values when an error comes later:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `left`, `reset`, `win` | integers | Main window: % left, reset time, length in seconds |
+| `week_left`, `week_reset` | integers | Weekly limit: % left, reset time |
+| `eta` | integer | When the main window will run out at this speed. `0`: not expected before the reset |
+| `ts` | integer | When the limits were read |
 
 The remaining fields (`claude`, `cfg`, `uac` and so on) are sent even when `ok` is `false`.
 
@@ -185,7 +201,8 @@ GPU values are available only for NVIDIA cards. The PC measures every 2 seconds 
 | `wf` | boolean | Warn when the limit is expected to run out before the reset |
 | `k1`, `k2` | integer, % left | Warning levels for the weekly limit |
 | `ru` | boolean | `true`: Russian. `false`: English |
-| `scr` | 1..2047 | Enabled screens, one bit each. From bit 0: ORBIT, TERMINAL, BLOCK, CELL, CLASSIC, FORECAST, GRAPH, PIP, CLOCK, PC, TOKENS |
+| `show` | 0..2 | Whose limits to show: `claude`, `chatgpt`, `both` |
+| `scr` | 1..4095 | Enabled screens, one bit each. From bit 0: ORBIT, TERMINAL, BLOCK, CELL, CLASSIC, FORECAST, GRAPH, PIP, CLOCK, PC, TOKENS, CHATGPT |
 | `pip` | 0..3 | Pip's scenes: `mix`, `seed`, `wheel`, `jar` |
 | `party` | 3..600, seconds | How long Pip celebrates before going to sleep |
 | `pcm` | 1..31 | Items on the PC screen, one bit each. From bit 0: GPU, GPU temperature, GPU memory, CPU, RAM |
@@ -234,6 +251,8 @@ There is no number for `limit`. The stick starts it when:
 - the 5-hour limit left falls to `w1` or `w2`, or the weekly limit left falls to `k1` or `k2`;
 - `wf` is on, at least 40% is used and `eta` is at least 15 minutes before `session_reset`; once per window.
 
+When `win` is longer than a day, skip the weekly rule: it is the same window. For `gpt` the stick uses the first two rules with the same levels.
+
 ## Sending settings back
 
 Add `set` to a normal `/usage` request:
@@ -252,7 +271,8 @@ Names here differ from the short names in `cfg`:
 | `volume` | 0..255 | `vol` |
 | `motion_wake` | 0 or 1 | `motion` |
 | `offline` | 0 `off`, 1 `clock` | `clock` |
-| `screens` | 1..2047 | `scr` |
+| `show` | 0..2 | `show` |
+| `screens` | 1..4095 | `scr` |
 | `pc_items` | 1..31 | `pcm` |
 | `pc_awake` | 0 or 1 | `awake` |
 | `pip_set` | 0..3 | `pip` |
