@@ -61,6 +61,13 @@ def forecast(rows, cur, now):
             res["proj"] = round(min(100.0, cur["session_used"] + rate * hours))
             if rate > 0 and left > 0 and left / rate < hours:
                 res["eta"] = int(now + left / rate * 3600)
+    long = cur.get("win", WINDOW)
+    if long > 86400 and reset > now:           # окно в неделю: один бурный час ничего не говорит о нём, считаем по среднему темпу окна
+        gone = 1 - (reset - now) / long
+        res.update(rate=None, eta=0, proj=None)
+        if gone >= 0.1:
+            total, rate = cur["session_used"] / gone, cur["session_used"] / (gone * long) * 3600
+            res.update(rate=round(rate, 1), proj=round(min(100.0, total)), eta=int(now + left / rate * 3600) if total > 100 and left > 0 else 0)
     if cur["week_reset"] > now:
         gone = 1 - (cur["week_reset"] - now) / WEEK
         if 0 < gone <= 1:
@@ -70,17 +77,17 @@ def forecast(rows, cur, now):
     return res
 
 
-def spark(rows, reset, now):
+def spark(rows, reset, now, window=WINDOW):
     """Текущее окно, разбитое на SPARK отрезков; -1 — данных нет."""
     out = [-1] * SPARK
     if reset <= now:
         return []
-    start = reset - WINDOW
+    start = reset - window
     for ts, s, sr, _, _ in rows:
         if _same(sr, reset) and ts >= start:
-            i = min(SPARK - 1, int((ts - start) / WINDOW * SPARK))
+            i = min(SPARK - 1, int((ts - start) / window * SPARK))
             out[i] = max(out[i], round(s))
-    return out[: min(SPARK, int((now - start) / WINDOW * SPARK) + 1)]
+    return out[: min(SPARK, int((now - start) / window * SPARK) + 1)]
 
 
 def insights(rows):

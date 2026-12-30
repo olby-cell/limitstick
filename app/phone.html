@@ -134,8 +134,8 @@ nav button:focus-visible{outline-offset:-3px;border-radius:12px}
 .huge{font-size:64px;line-height:1.05;font-weight:680;letter-spacing:-.03em;margin-top:4px;font-variant-numeric:tabular-nums}
 .huge small{font-size:.45em;font-weight:600;letter-spacing:0}
 .huge span+small+small{font-size:16px;font-weight:400;color:var(--dim);margin-left:8px}
-#week .huge{font-size:36px}
-.lim .bar{height:14px;margin:10px 0}#week .bar{height:10px}
+#week .huge,#gweek .huge{font-size:36px}
+.lim .bar{height:14px;margin:10px 0}#week .bar,#gweek .bar{height:10px}
 .lim .bar i{background:currentColor}
 .fore{margin-top:8px}.fore.warn{font-weight:600}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
@@ -216,6 +216,19 @@ nav button:focus-visible{outline-offset:-3px;border-radius:12px}
         <p class="fore" id="pace" hidden></p>
         <p class="dim" id="weekProj" hidden></p>
       </section>
+      <section class="card lim" id="gsession" hidden>
+        <div class="head"><h2></h2><span class="state"></span></div>
+        <p class="huge"><span></span><small>%</small><small></small></p>
+        <div class="bar" aria-hidden="true"><i></i></div>
+        <p class="when"></p>
+      </section>
+      <section class="card lim" id="gweek" hidden>
+        <div class="head"><h2></h2><span class="state"></span></div>
+        <p class="huge"><span></span><small>%</small><small></small></p>
+        <div class="bar" aria-hidden="true"><i></i></div>
+        <p class="when"></p>
+      </section>
+      <section class="card" id="gnote" hidden><h2>ChatGPT</h2><p class="dim" id="gtext"></p></section>
       <button class="card link" id="pcRow" type="button" hidden><span><b></b><span class="load"></span><span class="dim small" id="pcText"></span></span></button>
       <button class="card link" id="stickRow" type="button" hidden><span><b></b><span id="stickText"></span></span></button>
       <div class="quick" id="quick" role="group" hidden>
@@ -230,7 +243,7 @@ nav button:focus-visible{outline-offset:-3px;border-radius:12px}
 <nav id="nav"><div></div></nav>
 <script>
 "use strict";
-const T={ru:{session:"Лимит на 5 часов",week:"Недельный лимит",left:"осталось",old:"Старые данные",d:"д",h:"ч",m:"мин",less:"меньше минуты",
+const T={ru:{session:"Лимит на 5 часов",span:w=>w===604800?"Недельный лимит":w>=86400?`Лимит на ${Math.round(w/86400)} дн.`:`Лимит на ${Math.round(w/3600)} ч`,week:"Недельный лимит",left:"осталось",old:"Старые данные",d:"д",h:"ч",m:"мин",less:"меньше минуты",
 nav:"Разделы",refresh:"Обновить данные",connected:"На связи с компьютером",fresh:"Обновлено только что",upd:d=>`Обновлено ${d} назад`,s5:"5 ч:",sw:"неделя:",broken:"Этот раздел не открылся. Обновите страницу.",
 fRate:"Сейчас, в час",fSafe:"Можно тратить, в час",aOk:p=>`При таком темпе к сбросу останется около ${p}%.`,aWait:"Прогноз появится минут через десять работы.",
 wPace:p=>p>3?`Опережаете ровный темп на ${p} п.п.`:p<-3?`Запас против ровного темпа: ${-p} п.п.`:"Идёте ровно по графику",wProj:p=>p>100?"При таком темпе недели не хватит":`К концу недели уйдёт около ${p}%`,
@@ -254,8 +267,8 @@ lan:["Доступ только из домашней сети","Подключ�
 nodata:["Данных о лимитах пока нет","Они появятся, когда LimitStick на компьютере их получит."],
 stale:["Не удалось обновить лимиты","Показаны последние полученные данные."],
 aged:["Лимиты давно не обновлялись","Они обновятся, когда вы поработаете в Claude Code на компьютере."]},
-err:{init:"LimitStick загружает лимиты.",net:"У компьютера нет связи с claude.ai.",cookie:"Session key устарел. Замените его в LimitStick на компьютере.",cloudflare:"claude.ai временно блокирует запросы.",http:"claude.ai ответил ошибкой.",busy:"claude.ai просит подождать.",no_source:"Подключите Claude в LimitStick на компьютере.",other:"Не удалось получить лимиты."}},
-en:{session:"5-hour limit",week:"Weekly limit",left:"left",old:"Old data",d:"d",h:"h",m:"min",less:"less than a minute",
+err:{init:"LimitStick загружает лимиты.",no_codex:"Установите Codex на компьютере: подсказка есть в панели LimitStick.",codex_login:"Войдите в ChatGPT в панели LimitStick на компьютере.",codex_fail:"Codex на компьютере не ответил.",no_limits:"У этого плана ChatGPT нет лимитов.",net:"У компьютера нет связи с claude.ai.",cookie:"Session key устарел. Замените его в LimitStick на компьютере.",cloudflare:"claude.ai временно блокирует запросы.",http:"claude.ai ответил ошибкой.",busy:"claude.ai просит подождать.",no_source:"Подключите Claude в LimitStick на компьютере.",other:"Не удалось получить лимиты."}},
+en:{session:"5-hour limit",span:w=>w===604800?"Weekly limit":w>=86400?`${Math.round(w/86400)}-day limit`:`${Math.round(w/3600)}-hour limit`,week:"Weekly limit",left:"left",old:"Old data",d:"d",h:"h",m:"min",less:"less than a minute",
 nav:"Sections",refresh:"Refresh data",connected:"Connected to the computer",fresh:"Updated just now",upd:d=>`Updated ${d} ago`,s5:"5h:",sw:"week:",broken:"This section didn't open. Reload the page.",
 fRate:"Now, per hour",fSafe:"Safe pace, per hour",aOk:p=>`At this pace about ${p}% will be left at reset.`,aWait:"The forecast appears after about ten minutes of work.",
 wPace:p=>p>3?`${p} pts ahead of an even pace`:p<-3?`${-p} pts in reserve against an even pace`:"Right on an even pace",wProj:p=>p>100?"At this pace the week won't be enough":`About ${p}% will be used by the end of the week`,
@@ -279,7 +292,7 @@ lan:["Available on the home network only","Connect the phone to the same Wi-Fi a
 nodata:["No limit data yet","It will appear once LimitStick on the computer receives it."],
 stale:["Couldn't update the limits","Showing the last data received."],
 aged:["Limits haven't been updated for a while","They will update when you use Claude Code on the computer."]},
-err:{init:"LimitStick is loading the limits.",net:"The computer can't reach claude.ai.",cookie:"The session key expired. Replace it in LimitStick on the computer.",cloudflare:"claude.ai is blocking requests for now.",http:"claude.ai returned an error.",busy:"claude.ai asks to wait.",no_source:"Connect Claude in LimitStick on the computer.",other:"Couldn't get the limits."}}};
+err:{init:"LimitStick is loading the limits.",no_codex:"Install Codex on the computer: the LimitStick dashboard shows how.",codex_login:"Sign in to ChatGPT in the LimitStick dashboard on the computer.",codex_fail:"Codex on the computer didn't answer.",no_limits:"This ChatGPT plan has no limits.",net:"The computer can't reach claude.ai.",cookie:"The session key expired. Replace it in LimitStick on the computer.",cloudflare:"claude.ai is blocking requests for now.",http:"claude.ai returned an error.",busy:"claude.ai asks to wait.",no_source:"Connect Claude in LimitStick on the computer.",other:"Couldn't get the limits."}}};
 const $=i=>document.getElementById(i),NS="http://www.w3.org/2000/svg",POLL=3000,REST=10000,STICK=9000,AGED=900;
 let L=/^ru\b/i.test(navigator.language||"")?T.ru:T.en,D=null,conn="loading",got=0,fails=0,offset=null,base=null,doneAt=0;
 let timer=0,busy=false,gen=0,ticker=0,pip=null,pipSet="mix",cur="home",live=null,stick=null,missed=[];
@@ -390,28 +403,28 @@ function chip(e,kind,text){const k=kind+"|"+text;if(e.dataset.k===k)return;e.dat
   const s=document.createElementNS(NS,"svg"),p=document.createElementNS(NS,"path");s.setAttribute("viewBox","0 0 16 16");s.setAttribute("aria-hidden","true");
   for(const[a,v]of Object.entries({d:ICON[kind],fill:"none",stroke:"currentColor","stroke-width":2,"stroke-linecap":"round","stroke-linejoin":"round"}))p.setAttribute(a,v);
   s.append(p);e.replaceChildren(s,text)}
-function limit(id,left,reset,w1,w2,old,fast){
+function limit(id,title,win,left,reset,w1,w2,old,fast){
   const c=$(id),[num,,word]=c.querySelector(".huge").children,t=now(),gone=reset>0&&reset<=t;
   show(c,left!=null);if(left==null)return;
   const kind=left<=Math.min(w1,w2)?"bad":left<=Math.max(w1,w2)?"warn":"good";
-  put(c.querySelector("h2"),L[id]);put(num,String(left));put(word,L.left);
+  put(c.querySelector("h2"),title);put(num,String(left));put(word,L.left);
   cls(c,old||gone?"card lim old":"card lim");
   if(old||gone)chip(c.querySelector(".state"),"dim",L.old);
   else if(kind==="good"&&fast)chip(c.querySelector(".state"),"warn",L.fast);
   else chip(c.querySelector(".state"),kind,left<=0?L.empty:kind==="bad"?L.verylow:kind==="warn"?L.low:L.ok);
   cls(c.querySelector(".bar"),old||gone?"bar":"bar "+kind);
   const w=left+"%",i=c.querySelector("i");if(i.style.width!==w)i.style.width=w;
-  const when=c.querySelector(".when"),s=gone?L.passed:reset?L.reset(dur(reset-t),at(reset)):id==="session"&&left>=100?L.noWindow:"";
+  const when=c.querySelector(".when"),s=gone?L.passed:reset?L.reset(dur(reset-t),at(reset)):win===18000&&left>=100?L.noWindow:"";
   put(when,s);show(when,!!s);
 }
 const line=(id,s,c)=>{const e=$(id);if(c!=null)cls(e,c);put(e,s||"");show(e,!!s)};
 // Прогноз и темп показываем только по свежим данным
 function forecast(old,fast){
   const f=!old&&D.forecast||{},t=now(),run=!old&&D.session_reset>t&&D.session_left>0;
-  line("fore",fast?L.fore(hm(D.eta),dur(D.session_reset-D.eta)):run?f.proj!=null?L.aOk(Math.max(0,Math.round(100-f.proj))):f.rate==null&&D.forecast?L.aWait:"":"",fast?"fore warn":"fore");
+  line("fore",fast?L.fore(D.win>86400?at(D.eta):hm(D.eta),dur(D.session_reset-D.eta)):run?f.proj!=null?L.aOk(Math.max(0,Math.round(100-f.proj))):f.rate==null&&D.forecast&&!(D.win>86400)?L.aWait:"":"",fast?"fore warn":"fore");
   const on=run&&!!D.forecast&&(f.rate!=null||f.safe_rate!=null);show($("facts"),on);
   if(on)[[L.fRate,pct(f.rate)],[L.fSafe,pct(f.safe_rate)]].forEach(([a,b],i)=>{const d=$("facts").children[i];put(d.firstChild,a);put(d.lastChild,b)});
-  const w=!old&&D.week_left!=null&&D.week_reset>t;
+  const w=!old&&D.week_left!=null&&D.week_reset>t&&!(D.win>86400);
   line("pace",w&&f.week_pace!=null?L.wPace(Math.round(f.week_pace)):"");
   line("weekProj",w&&f.week_proj!=null&&D.week_left>0?L.wProj(Math.round(f.week_proj)):"",f.week_proj>100?"warn":"dim");
 }
@@ -458,7 +471,7 @@ function header(){
   const t=find(cur);put($("title"),!t||cur==="home"?L===T.ru?"LimitStick, бета":"LimitStick beta":t.title[L===T.ru?0:1]);
   let s="",k="";
   if(conn==="ok"){
-    const lim=[D.session_left!=null?`${L.s5} ${D.session_left}%`:"",D.week_left!=null?`${L.sw} ${D.week_left}%`:""].filter(Boolean).join(", ");
+    const lim=[D.session_left!=null&&!(D.win>86400)?`${L.s5} ${D.session_left}%`:"",D.week_left!=null?`${L.sw} ${D.week_left}%`:""].filter(Boolean).join(", ");
     const tired=D.stale||D.error||aged();
     k=tired?"warn":"good";
     s=cur==="home"?!D.ts?L.connected:tired?L.upd(dur(now()-D.ts)):now()-D.ts<90?L.fresh:L.upd(dur(now()-D.ts)):lim?(tired?L.old+": ":"")+lim:L.n.nodata[0];
@@ -466,6 +479,9 @@ function header(){
   cls($("status"),k);put($("status").firstChild,s);
   const r=$("refresh");if(!r.firstChild)r.append(...ico("refresh"));if(r.title!==L.refresh){r.title=L.refresh;r.setAttribute("aria-label",L.refresh)}
 }
+// Чей лимит у Пипа в щеках: при выборе «оба» тот, которого осталось меньше
+function pipLeft(){if(!D)return null;const a=D.session_left,b=D.gpt?D.gpt.left:null,w=D.gpt?D.pip_svc:"claude";
+  return w==="chatgpt"&&b!=null?b:w==="both"&&a!=null&&b!=null?Math.min(a,b):a}
 function draw(){
   if(hasUI()&&T[UI.lang()]!==L)setLang(UI.lang());      // язык сменили на вкладке настроек
   show($("demo"),!!(D&&D.demo));header();notice();
@@ -473,7 +489,7 @@ function draw(){
   const t=now(),ok=conn==="ok"&&!!D;let st="offline",text="",sub="";
   if(ok){const c=D.claude||{};st=L.cl[c.st]?c.st:"idle";
     if(st==="idle"||st==="done")st=doneAt&&t-doneAt<(D.party_sec||0)?"done":"idle";
-    text=L.cl[st];
+    text=c.svc==="chatgpt"?L.cl[st].replace("Claude Code","ChatGPT"):L.cl[st];
     const more=st==="idle"?[]:[c.project||""];
     if(st==="done")more.push(L.ago(clock(t-doneAt)));
     else if(st!=="idle"&&base){more.push(clock(t-base.start));if(c.count>1)more.push(L.many(c.count))}
@@ -481,13 +497,18 @@ function draw(){
   }else if(D)text=L.unknown;
   else if(conn==="loading")st="idle";
   put($("claude"),text);put($("timer"),sub);
-  if(pip)try{pip.state(st);if(pip.level&&D&&D.session_left!=null)pip.level(D.session_left/100)}catch(e){dropPip()}
+  if(pip)try{pip.state(st);const left=pipLeft();if(pip.level&&left!=null)pip.level(left/100)}catch(e){dropPip()}
   rows(ok);
-  if(!D){show($("session"),false);show($("week"),false);return}
+  if(!D){for(const i of["session","week","gsession","gweek","gnote"])show($(i),false);return}
   const stale=!ok||!!D.stale||aged(),eta=D.eta,fast=!stale&&D.session_left>0&&eta>t&&eta<D.session_reset;
-  limit("session",D.session_left,D.session_reset,D.warn1,D.warn2,stale,fast);
-  limit("week",D.week_left,D.week_reset,D.week1,D.week2,stale,false);
+  const g=D.gpt,own=g?"Claude: ":D.service==="chatgpt"?"ChatGPT: ":"",name=(p,w)=>p+(w===18000?L.session:L.span(w)),win=D.win||18000;
+  limit("session",name(own,win),win,D.session_left,D.session_reset,D.warn1,D.warn2,stale,fast);
+  limit("week",own+L.week,0,win>86400?null:D.week_left,D.week_reset,D.week1,D.week2,stale,false);
   forecast(stale,fast);
+  const gs=!ok||!!g&&(!g.ok||t-g.ts>AGED),gw=g&&g.win||18000;
+  limit("gsession",name("ChatGPT: ",gw),gw,g?g.left:null,g&&g.reset,D.warn1,D.warn2,gs,!!g&&g.eta>t&&g.eta<g.reset);
+  limit("gweek","ChatGPT: "+L.week,0,g&&!(gw>86400)?g.week_left:null,g&&g.week_reset,D.week1,D.week2,gs,false);
+  show($("gnote"),!!(g&&g.error));if(g&&g.error)put($("gtext"),L.err[g.error]||L.err.other);
 }
 
 // ---------- опрос ----------

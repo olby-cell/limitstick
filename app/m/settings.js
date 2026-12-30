@@ -3,8 +3,10 @@
 "use strict";
 const T={
 ru:{
-  gr:{warn:"Предупреждения о лимите",quiet:"Тихие часы",wait:"Сигнал: нужен ваш ответ",uac:"Сигнал: Windows просит разрешение",done:"Сигнал: Claude закончил",bg:"Сигнал: работа продолжается в фоне",limit:"Сигнал: лимит",screen:"Экран стика",pc:"Нагрузка компьютера",other:"Общие",only:"Только на компьютере"},
-  set:{warn1:"Предупредить, когда осталось, %",warn2:"Ещё раз, когда осталось, %",warn_forecast:"Предупредить, если лимита не хватит до сброса",week1:"Недельный лимит: предупредить, когда осталось, %",week2:"Недельный лимит: ещё раз, %",quiet_from:"Не шуметь с",quiet_to:"Не шуметь до",
+  gr:{limits:"Чьи лимиты показывать",warn:"Предупреждения о лимите",quiet:"Тихие часы",wait:"Сигнал: нужен ваш ответ",uac:"Сигнал: Windows просит разрешение",done:"Сигнал: Claude закончил",bg:"Сигнал: работа продолжается в фоне",limit:"Сигнал: лимит",screen:"Экран стика",pc:"Нагрузка компьютера",other:"Общие",only:"Только на компьютере"},
+  show:{claude:"Только Claude",chatgpt:"Только ChatGPT",both:"Claude и ChatGPT"},
+  svc:{claude:"Claude",chatgpt:"ChatGPT",both:"Оба"},
+  set:{show:"Показывать",work_svc:"Чью работу показывает Пип",pip_svc:"Чей лимит у Пипа",graph_svc:"Чей лимит на графиках",warn1:"Предупредить, когда осталось, %",warn2:"Ещё раз, когда осталось, %",warn_forecast:"Предупредить, если лимита не хватит до сброса",week1:"Недельный лимит: предупредить, когда осталось, %",week2:"Недельный лимит: ещё раз, %",quiet_from:"Не шуметь с",quiet_to:"Не шуметь до",
     stop_when_here:"Не повторять, если я уже за компьютером",done_min:"Не сигналить об ответах короче, сек",party_sec:"Радоваться «готово», сек (потом сон)",dim_after:"Притушить экран через, сек (0 — никогда)",pc_awake:"Нагрузка и часы не притухают",motion_wake:"Включать экран, когда стик берут в руки",offline:"Если компьютер выключен",notify:"Уведомления Windows",lang:"Язык"},
   ev:{sound:"Звук",vol:"Громкость",repeat:"Повторять каждые, сек (0 — нет)",screen:"Включать экран",night:"Звучать и в тихие часы"},
   snd:{off:"Без звука",double:"Двойной писк",triple:"Тройной писк",squeak:"Писк Пипа",melody:"Мелодия: 2 длинных, 2 коротких",bells:"Колокольчики",rise:"Подъём",drop:"Капля"},
@@ -16,8 +18,10 @@ ru:{
   onlyLead:"Эти настройки по ссылке с телефона не меняются: если ссылка попадёт к другому человеку, он не получит доступ к аккаунту и компьютеру.",
   only:[["Session key","Даёт доступ к вашему аккаунту claude.ai."],["Разрешение отвечать на запросы Claude","Кнопки «Разрешить» и «Запретить» на телефоне включаются в панели."],["Запуск вместе с Windows","Меняет автозагрузку Windows."],["Обновления","Устанавливают программу на компьютер."]]},
 en:{
-  gr:{warn:"Limit warnings",quiet:"Quiet hours",wait:"Signal: answer needed",uac:"Signal: Windows asks for permission",done:"Signal: Claude finished",bg:"Signal: work continues in the background",limit:"Signal: limit",screen:"Stick screen",pc:"Computer load",other:"General",only:"Only on the computer"},
-  set:{warn1:"Warn when left, %",warn2:"Warn again when left, %",warn_forecast:"Warn if the limit won't last until reset",week1:"Weekly limit: warn when left, %",week2:"Weekly limit: warn again, %",quiet_from:"Stay quiet from",quiet_to:"Stay quiet until",
+  gr:{limits:"Whose limits to show",warn:"Limit warnings",quiet:"Quiet hours",wait:"Signal: answer needed",uac:"Signal: Windows asks for permission",done:"Signal: Claude finished",bg:"Signal: work continues in the background",limit:"Signal: limit",screen:"Stick screen",pc:"Computer load",other:"General",only:"Only on the computer"},
+  show:{claude:"Claude only",chatgpt:"ChatGPT only",both:"Claude and ChatGPT"},
+  svc:{claude:"Claude",chatgpt:"ChatGPT",both:"Both"},
+  set:{show:"Show",work_svc:"Whose work Pip shows",pip_svc:"Whose limit Pip shows",graph_svc:"Whose limit charts show",warn1:"Warn when left, %",warn2:"Warn again when left, %",warn_forecast:"Warn if the limit won't last until reset",week1:"Weekly limit: warn when left, %",week2:"Weekly limit: warn again, %",quiet_from:"Stay quiet from",quiet_to:"Stay quiet until",
     stop_when_here:"Don't repeat when I'm at the computer",done_min:"Skip answers shorter than, sec",party_sec:"Celebrate for, sec (then sleep)",dim_after:"Dim the screen after, sec (0 = never)",pc_awake:"Load and clock never dim",motion_wake:"Wake the screen when picked up",offline:"When the computer is off",notify:"Windows notifications",lang:"Language"},
   ev:{sound:"Sound",vol:"Volume",repeat:"Repeat every, sec (0 = no)",screen:"Wake the screen",night:"Sound in quiet hours too"},
   snd:{off:"Silent",double:"Double beep",triple:"Triple beep",squeak:"Pip squeak",melody:"Melody: 2 long, 2 short",bells:"Bells",rise:"Rise",drop:"Drop"},
@@ -61,6 +65,7 @@ function save(c,calc){
     busy--;const last=n===c.n;
     if(err){if(last)c.draw();c.say(L().failed+". "+why(err),"bad");if(err.code&&err.code!=="bad_value")App.error(err.code)}
     else if(c.key==="lang"){UI.setLang(vals.lang);draw();for(const x of cells.lang||[])x.say(L().saved,"good",2500)}
+    else if(c.key==="show"&&last){draw();for(const x of cells.show||[])x.say(L().saved,"good",2500)}
     else if(last){if(vals[c.key]!==v)c.draw();c.say(L().saved,"good",2500);if(c.key.startsWith("quiet_"))sameHours()}
     // после обрыва связи неясно, дошло ли изменение: спрашиваем настоящие значения
     if(err&&(err.code==="net"||err.code==="http")&&!busy)load()})}
@@ -105,6 +110,7 @@ function draw(){if(!body)return;const l=L(),s=l.set,hour=v=>String(v).padStart(2
   const pcs=has("pc_items")?l.pcn.map((n,b)=>rules.pc_items[1]>>b&1?bit("pc_items",b,n):null):[];
   body.replaceChildren(...[
     can()?null:el("div",{className:"card"},line(l.view,"")),
+    group("limits",[pick("show",s.show,v=>l.show[v]||v),...(vals.show==="both"?["work_svc","pip_svc","graph_svc"].map(k=>pick(k,s[k],v=>l.svc[v]||v)):[])]),
     group("warn",[number("warn1",s.warn1),number("warn2",s.warn2),bool("warn_forecast",s.warn_forecast),number("week1",s.week1),number("week2",s.week2)]),
     group("quiet",[pick("quiet_from",s.quiet_from,hour),pick("quiet_to",s.quiet_to,hour),same]),
     ...EV.map(e=>signal(e,...(extra[e]?extra[e]():[]))),

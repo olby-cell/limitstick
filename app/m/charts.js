@@ -9,7 +9,7 @@ const WD = [["пн", "вт", "ср", "чт", "пт", "сб", "вс"], ["Mon", "T
 
 let root = null, box = {}, on = false, timer = 0, seq = 0, touching = false, late = false, drawing = false;
 let metric = "1", range = "24h", ins = null, fail = null, homeKey = "";
-const hist = {}, sel = {line: null, days: null, heat: null}, table = {line: false, days: false, heat: false};
+const hist = {}, hist2 = {}, sel = {line: null, days: null, heat: null}, table = {line: false, days: false, heat: false};
 
 const now = () => Net.now();
 const loc = () => UI.lang() === "ru" ? "ru-RU" : "en-GB";
@@ -19,6 +19,9 @@ const when = ts => (RANGES[range] > 18000 ? dm(ts) + ", " : "") + UI.hm(ts);
 const wd = d => t(WD[0][d], WD[1][d]);
 const css = (node, text) => { node.style.cssText = text; return node; };
 const home = () => typeof App.home === "function" ? App.home() : null;
+const GPT = "#4a90c4";                       // вторая линия, когда на графике оба
+const both = () => { const h = home(); return h && h.gpt ? h.graph_svc : ""; };   // пусто, когда сервис один
+const whose = s => both() ? (both() === "chatgpt" ? "ChatGPT: " : "Claude: ") + s[0].toLowerCase() + s.slice(1) : s;
 const label = (x, y, text, anchor) => svg("text", {x, y, "text-anchor": anchor || "middle", "font-size": 12, fill: "var(--dim)"}, String(text));
 const line = (x1, y1, x2, y2, more) => svg("line", Object.assign({x1, y1, x2, y2, stroke: "var(--line)"}, more));
 
@@ -102,7 +105,8 @@ function put(to, ...kids) {
 
 // ---------- сколько оставалось ----------
 function drawLine() {
-  const to = box.line, i = +metric, sec = RANGES[range], data = hist[range], T = now(), x0 = T - sec;
+  const svc = both(), own = svc !== "chatgpt", wide = ((own ? home() : home().gpt) || {}).win > 86400, to = box.line, i = wide ? 2 : +metric, sec = RANGES[range], data = hist[range], T = now(), x0 = T - sec;
+  box.metric.hidden = wide;            // окно одно, выбирать не из чего
   if (!data) return nothing(to, false);
   const pts = data.filter(p => p[0] >= x0).map(p => [p[0], Math.max(0, Math.min(100, 100 - p[i]))]);
   if (!pts.length) return nothing(to, true);
@@ -110,7 +114,10 @@ function drawLine() {
   if (table.line) return put(to, grid(name, [t("Время", "Time"), t("Осталось", "Left")],
     pts.slice().reverse().map(p => [dm(p[0]) + ", " + UI.hm(p[0]), Math.round(p[1]) + "%"])));
 
-  const h = home(), f = h && h.forecast || {}, fut = range === "5h" && i === 1 && h && h.session_reset > T;
+  const more = svc === "both" ? hist2[range] || [] : [], i2 = more.length && home().gpt.win > 86400 ? 2 : i, gap2 = Math.max(GAP_MIN, sec / 60);
+  const pts2 = more.filter(p => p[0] >= x0).map(p => [p[0], Math.max(0, Math.min(100, 100 - p[i2]))]);
+  const at2 = v => pts2.reduce((a, p) => Math.abs(p[0] - v) < gap2 && (!a || Math.abs(p[0] - v) < Math.abs(a[0] - v)) ? p : a, null);   // ChatGPT на тот же момент
+  const h = home(), f = h && h.forecast || {}, fut = own && range === "5h" && i === 1 && h && h.session_reset > T;
   const x1 = fut ? h.session_reset : Math.max(T, pts[pts.length - 1][0]);
   const W = to.clientWidth || 300, H = 220, l = 32, r = 8, top = 8, b = 24;
   const X = v => l + (v - x0) / (x1 - x0) * (W - l - r), Y = v => top + (100 - v) / 100 * (H - top - b);
@@ -136,9 +143,14 @@ function drawLine() {
     g.append(svg("path", {d: `${d}L${z} ${Y(0)}L${a} ${Y(0)}Z`, fill: "var(--accent)", "fill-opacity": .14}),
       svg("path", {d, fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
   }
+  let run = [];
+  const flush = () => { if (run.length > 1) g.append(svg("path", {d: run.map((p, k) => (k ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: GPT, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"})); run = []; };
+  for (const p of pts2) { if (run.length && p[0] - run[run.length - 1][0] > gap) flush(); run.push(p); }
+  flush();
   const dense = i === 1 && range === "30d", full = resets.length <= 8, notes = [];
   if (!dense) for (const v of resets) g.append(line(X(v), full ? top : Y(0) - 9, X(v), Y(0),
     full ? {stroke: "var(--dim)", "stroke-dasharray": "4 4"} : {stroke: "var(--dim)", "stroke-width": 2}));
+  if (svc === "both") notes.push(t("Оранжевая линия: Claude, голубая: ChatGPT.", "Orange line: Claude, blue line: ChatGPT."));
   if (dense) notes.push(t("Сбросы 5-часового лимита отмечены на отрезках до 7 дней.", "Resets of the 5-hour limit are marked on ranges up to 7 days."));
   else if (resets.length) notes.push(full ? t("Пунктир: сброс лимита.", "Dashed line: limit reset.") : t("Чёрточки внизу: сбросы лимита.", "Marks at the bottom: limit resets."));
   if (fut) {
@@ -155,7 +167,8 @@ function drawLine() {
   const dot = svg("circle", {r: 5, fill: "var(--accent)", stroke: "var(--card)", "stroke-width": 2, visibility: "hidden"}), out = readout();
   g.append(cross, dot);
   const near = v => pts.reduce((a, p, k) => Math.abs(p[0] - v) < Math.abs(pts[a][0] - v) ? k : a, 0);
-  const text = k => `${Math.round(pts[k][1])}% · ${when(pts[k][0])}`;
+  const two = v => { const p = at2(v); return p ? Math.round(p[1]) + "%" : "—"; };
+  const text = k => `${svc === "both" ? `Claude ${Math.round(pts[k][1])}%, ChatGPT ${two(pts[k][0])}` : Math.round(pts[k][1]) + "%"} · ${when(pts[k][0])}`;
   scrub(g, {n: pts.length, rest: pts.length - 1, start: sel.line === null ? -1 : near(sel.line), text,
     at: x => near(x0 + (x - l) / (W - l - r) * (x1 - x0)),
     show(k) {
@@ -261,10 +274,11 @@ function draw() {
 }
 async function load() {
   const my = ++seq, r = range;
-  const got = await Promise.all([Net.call("history", {range: r}), Net.call("insights", {})].map(p => p.then(d => ({d}), e => ({e}))));
+  const got = await Promise.all([Net.call("history", {range: r}), Net.call("insights", {}), both() === "both" ? Net.call("history", {range: r, svc: "chatgpt"}) : Promise.resolve({points: []})].map(p => p.then(d => ({d}), e => ({e}))));
   if (my !== seq || !on) return;
   if (got[0].d) hist[r] = got[0].d.points || [];
   if (got[1].d) ins = got[1].d;
+  if (got[2].d) hist2[r] = got[2].d.points || [];
   const bad = got.find(x => x.e);
   fail = bad ? bad.e && bad.e.code || "net" : null;
   if (fail && App.error) App.error(fail);
@@ -275,17 +289,18 @@ function build() {
   for (const k of ["line", "days", "heat", "hits"]) box[k] = css(el("div", {}), "min-width:0;margin-top:12px");
   const names = {line: t("Сколько оставалось", "How much was left"), days: t("Расход по дням, % недельного лимита", "Daily use, % of the weekly limit"), heat: t("Когда вы тратите больше всего", "When you use it most")};
   const tools = (...kids) => css(el("div", {}, ...kids), "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px");
+  names.days = whose(names.days); names.heat = whose(names.heat); built = both();
   const m = UI.seg([["1", t("5 часов", "5 hours")], ["2", t("Неделя", "Week")]], metric, v => { metric = String(v); sel.line = null; draw(); });
   const r = UI.seg([["5h", t("5 ч", "5h")], ["24h", t("24 ч", "24h")], ["7d", t("7 дн.", "7d")], ["30d", t("30 дн.", "30d")]], range,
     v => { range = v; sel.line = null; fail = null; draw(); load(); });
-  m.setAttribute("aria-label", t("Лимит", "Limit")); r.setAttribute("aria-label", t("Отрезок времени", "Time range"));
+  box.metric = m; m.setAttribute("aria-label", t("Лимит", "Limit")); r.setAttribute("aria-label", t("Отрезок времени", "Time range"));
   root.replaceChildren(
     UI.card(names.line, tools(m, r, tableButton("line", names.line)), box.line),
     UI.card(names.days, tools(tableButton("days", names.days)), box.days),
     UI.card(names.heat, tools(tableButton("heat", names.heat)), box.heat),
     UI.card(t("Сколько раз лимит кончался", "How many times the limit ran out"), box.hits));
 }
-let width = 0;
+let width = 0, built = "";
 function resized() {
   const w = box.line ? box.line.clientWidth : 0;
   if (w && w !== width) { width = w; draw(); }
@@ -298,13 +313,14 @@ function mount(node) {
   if (dark.addEventListener) dark.addEventListener("change", draw);
   if (App.on) App.on("home", () => {
     const h = home(), f = h && h.forecast || {}, key = h ? [h.session_reset, h.session_left, h.eta, f.proj].join() : "";
+    if (built !== both()) { build(); if (on) { draw(); load(); } }      // выбор сменили в настройках
     if (key === homeKey) return;
     homeKey = key;
     if (on && range === "5h" && metric === "1") { if (touching) late = true; else drawLine(); }
   });
 }
 function show() {
-  on = true; draw(); load();
+  on = true; if (built !== both()) build(); draw(); load();
   clearInterval(timer); timer = setInterval(load, EVERY);
 }
 function hide() { on = false; touching = late = false; seq++; clearInterval(timer); timer = 0; }

@@ -8,7 +8,9 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 TMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ.update(LIMITSTICK_DATA=TMP.name, LIMITSTICK_PORT="8791", LIMITSTICK_DISCOVERY_PORT="8792")
@@ -16,7 +18,9 @@ os.environ.pop("LIMITSTICK_DEMO", None)
 sys.path.insert(0, str(Path(__file__).parents[1] / "app"))
 
 import approvals  # noqa: E402
+import chatgpt  # noqa: E402
 import claude  # noqa: E402
+import codexwork  # noqa: E402
 import config  # noqa: E402
 import history  # noqa: E402
 import pc  # noqa: E402
@@ -203,9 +207,137 @@ class TestProjects(unittest.TestCase):
         f = Path(TMP.name) / "scr.json"
         f.write_text('{"screens": 5}', "utf-8")
         s = config.Settings(f)
-        self.assertEqual(s["screens"], 5 | 1024)
+        self.assertEqual(s["screens"], 5 | 1024 | 2048)
         s.update({"screens": 5})
         self.assertEqual(config.Settings(f)["screens"], 5)
+        f.write_text('{"screens": 5, "screens_known": 11}', "utf-8")       # обновились с 4.0: «Токены» человек уже выключил
+        self.assertEqual(config.Settings(f)["screens"], 5 | 2048)
+
+
+class TestChatGpt(unittest.TestCase):
+    """Ответы Codex взяты из его описания, данные выдуманы."""
+
+    def snap(self, *wins):
+        w = [{"usedPercent": u, "windowDurationMins": m, "resetsAt": r} for u, m, r in wins] + [None, None]
+        return {"limitId": "codex", "primary": w[0], "secondary": w[1], "planType": "plus"}
+
+    def answer(self, *wins):
+        s = self.snap(*wins)
+        return {"id": 1, "result": {"rateLimits": s, "rateLimitsByLimitId": {"codex": s}}}
+
+    def make(self, show):
+        s = config.Settings()
+        s.update({"show": show})
+        self.addCleanup(s.update, {"show": "claude"})
+        said = []
+        m = Monitor(s, notify=lambda t, b: said.append(t))
+        self.addCleanup(m.history.db.close)
+        self.addCleanup(m.gpt.history.db.close)
+        m.key_source = Fake()
+        return m, said
+
+    def feed(self, m, *readings):
+        src = Fake()
+        with patch.object(m.gpt, "pick_source", lambda: src):
+            for r in readings:
+                src.next = r
+                m.gpt.poll_once()
+
+    def test_two_windows(self):
+        m = NOW // 60 * 60
+        r = chatgpt.parse(self.answer((3, 300, m + 900), (12, 10080, m + 90000)), NOW)
+        self.assertEqual((r["session_used"], r["session_reset"], r["week_used"], r["week_reset"], r["win"]), (3, m + 900, 12, m + 90000, 18000))
+
+    def test_only_week(self):
+        r = chatgpt.parse(self.answer((40, 10080, NOW + 90000)), NOW)
+        self.assertEqual((r["session_used"], r["week_used"], r["win"]), (40, 40, 604800))
+
+    def test_order_old_answer_and_expired_window(self):
+        r = chatgpt.parse({"result": {"rateLimits": self.snap((12, 10080, NOW + 90000), (70, 300, NOW - 90))}}, NOW)
+        self.assertEqual((r["session_used"], r["session_reset"], r["week_used"], r["win"]), (0, 0, 12, 18000))
+
+    def test_errors(self):
+        for a, code in (({"error": {"code": -32600, "message": "codex account authentication required to read rate limits"}}, "codex_login"),
+                        ({"error": {"message": "boom a@b.c"}}, "codex_fail"), (self.answer(), "no_limits"), ({"result": None}, "no_limits")):
+            with self.assertRaises(source.FetchError) as e:
+                chatgpt.parse(a, NOW)
+            self.assertEqual(e.exception.code, code)
+            self.assertNotIn("a@b.c", str(e.exception))
+        with patch.object(chatgpt, "find_codex", lambda: None), self.assertRaises(source.FetchError) as e:
+            chatgpt.CodexSource().fetch()
+        self.assertEqual(e.exception.code, "no_codex")
+
+    def test_talks_to_codex(self):
+        """Поддельный app-server: проверяем порядок сообщений, посторонние строки и закрытие."""
+        d = Path(TMP.name)
+        (d / "srv.py").write_text(
+            "import json,sys\nseen=[]\nfor l in sys.stdin:\n m=json.loads(l);seen.append(m['method'])\n"
+            " if m['method']=='initialize':print('шум'.encode('ascii','replace').decode());print(json.dumps({'method':'x','id':0}));print(json.dumps({'id':0,'result':{}}),flush=True)\n"
+            " if m.get('id')==1:print(json.dumps({'id':1,'result':{'seen':seen}}),flush=True)\n", "utf-8")
+        cmd = d / "codex.cmd"
+        cmd.write_text(f'@"{sys.executable}" "{d / "srv.py"}"\n', "utf-8")
+        self.assertEqual(chatgpt.ask(str(cmd))["result"]["seen"], ["initialize", "initialized", "account/rateLimits/read"])
+        cmd.write_text("@exit /b 1\n", "utf-8")
+        with self.assertRaises(source.FetchError) as e:
+            chatgpt.ask(str(cmd))
+        self.assertEqual(e.exception.code, "codex_fail")
+
+    def test_show_picks_service(self):
+        week = {"win": 18000}
+        for show, svc, used, second in (("claude", "claude", 10, False), ("chatgpt", "chatgpt", 60, False), ("both", "claude", 10, True)):
+            m, _ = self.make(show)
+            m.key_source.next = cur(10, NOW + 3600)
+            m.poll_once()
+            self.feed(m, {**cur(60, NOW + 1800, 5), **week})
+            u, d, p = m.usage(), m.dashboard(), m.phone()
+            self.assertEqual((u["svc"], u["session_used"], u["win"], "gpt" in u), (svc, used, 18000, second), show)
+            self.assertEqual((d["service"], d["data"]["session_used"], bool(d["gpt"])), (svc, used, second))
+            self.assertEqual((p["service"], p["session_left"], bool(p["gpt"])), (svc, 100 - used, second))
+            self.assertEqual((m.needed(), m.gpt.needed()), (show != "chatgpt", show != "claude"))
+            if second:
+                self.assertEqual((u["gpt"]["left"], u["gpt"]["week_left"], u["gpt"]["reset"], u["gpt"]["ok"]), (40, 95, NOW + 1800, True))
+
+    def test_choice_for_pip_and_charts(self):
+        m, _ = self.make("both")
+        self.addCleanup(m.settings.update, {"pip_svc": "both", "graph_svc": "both"})
+        t = NOW - 300
+        m.key_source.next = cur(10, NOW + 3600, ts=t)
+        m.poll_once()
+        self.feed(m, cur(60, NOW + 1800, ts=t))
+        g = m.usage()["gpt"]
+        self.assertEqual((g["spark"][-1] if g["spark"][-1] >= 0 else g["spark"][-2], g["rate"], g["proj"]), (60, -1, -1))
+        self.assertNotIn("spark", m.phone()["gpt"])
+        own, gpt = m.history, m.gpt.history
+        at = lambda svc=None: m.history_of(svc)
+        for v, n, main in (("claude", 0, own), ("chatgpt", 1, gpt), ("both", 2, own)):
+            m.settings.update({"pip_svc": v, "graph_svc": v})
+            c = m.usage()["cfg"]
+            self.assertEqual((c["pips"], c["graphs"], at(), at("chatgpt")), (n, n, main, gpt), v)
+        m.settings.update({"show": "claude", "graph_svc": "chatgpt"})        # один сервис: выбор не действует
+        self.assertEqual((at(), at("chatgpt")), (own, own))
+
+    def test_own_history_and_alerts(self):
+        m, said = self.make("both")
+        a = NOW - 5000
+        self.feed(m, cur(50, NOW + 3600, ts=a), cur(85, NOW + 3600, ts=a + 60), source.FetchError("codex_login", "x"), source.FetchError("codex_login", "x"))
+        self.assertEqual(said, ["ChatGPT: Осталось 15%", "ChatGPT: Нужно войти заново"])
+        self.assertEqual([r[1] for r in m.gpt.history.rows(a) if r[0] <= a + 60], [50, 85])
+        self.assertNotIn(a, [r[0] for r in m.history.rows(a)])
+        self.assertEqual((m.usage()["gpt"]["ok"], m.usage()["gpt"]["error"], m.usage()["gpt"]["left"]), (False, "codex_login", 15))
+
+    def test_only_week_warns_once(self):
+        m, said = self.make("chatgpt")
+        r = {"win": 604800}
+        self.feed(m, *({**cur(u, NOW + 86400, u, NOW + 86400, NOW - 400 + i), **r} for i, u in enumerate((50, 85))))
+        self.assertEqual(said, ["ChatGPT: Осталось 15%"])
+        self.assertEqual(m.usage()["win"], 604800)
+
+    def test_week_window_forecast(self):
+        c = {**cur(60, NOW + 302400, 60, NOW + 302400), "win": 604800}
+        f = history.forecast([], c, NOW)
+        self.assertEqual(f["proj"], 100)
+        self.assertTrue(NOW < f["eta"] < NOW + 302400)
+        self.assertEqual(history.forecast([], {**c, "session_used": 20}, NOW)["eta"], 0)
 
 
 class TestUpdates(unittest.TestCase):
@@ -293,6 +425,71 @@ class TestUac(unittest.TestCase):
         on[0] = False
         w.step(111)
         self.assertEqual(w.summary(), {"on": False, "id": 1})
+
+
+class TestCodexWork(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(dir=TMP.name))
+        self.s = config.Settings()
+        self.s.update({"show": "both", "work_svc": "both", "done_min": 15})
+        self.addCleanup(self.s.update, {"show": "claude", "work_svc": "both", "done_min": 15})
+        self.c = claude.ClaudeState(self.s, idle=lambda: 0)
+        self.w = codexwork.CodexWork(self.c, self.dir, NOW)
+
+    def add(self, t, *kinds, name="a", source="vscode", tail="\n"):
+        p = self.dir / "2026" / "12" / "30" / f"{name}.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.fromtimestamp(NOW + t, timezone.utc).isoformat().replace("+00:00", "Z")
+        row = lambda kind, **k: json.dumps({"timestamp": stamp, "type": kind, "payload": k}, separators=(",", ":"))
+        with open(p, "a", encoding="utf-8", newline="") as f:
+            if not p.stat().st_size:
+                f.write(row("session_meta", id=name, source=source, cwd="C:\\w\\shop") + "\n")
+            f.write("".join(row("event_msg", type=k, last_agent_message="секрет") + tail for k in kinds))
+        os.utime(p, (NOW + t, NOW + t))
+        self.w.poll_once(NOW + t)
+
+    def st(self, t):
+        d = self.c.summary(NOW + t)
+        return d["st"], d["svc"], d["sec"], d["done_id"]
+
+    def test_work_done_abort(self):
+        self.add(5, "task_started")
+        self.assertEqual((self.st(10), self.c.summary(NOW + 10)["project"]), (("work", "chatgpt", 5, 0), "shop"))
+        self.add(45, "task_complete")
+        self.assertEqual(self.st(46), ("done", "chatgpt", 40, 1))
+        self.assertNotIn("секрет", str(self.c.sessions) + str(self.w.files))
+        self.add(60, "task_started")
+        self.add(90, "turn_aborted")
+        self.assertEqual(self.st(91)[0::3], ("idle", 1))
+
+    def test_half_line_and_silence(self):
+        self.add(1, "task_started", tail="")
+        self.assertEqual(self.st(2)[0], "idle")                 # строка ещё не дописана
+        self.add(3, "token_count", tail="\n")
+        self.add(4, "task_started")
+        self.assertEqual(self.st(5)[0], "work")
+        self.add(1700, "token_count")
+        self.assertEqual(self.st(3000)[0], "work")
+        self.assertEqual(self.st(1700 + claude.CODEX_TTL + 1)[0], "idle")
+
+    def test_before_start_is_silent_and_helpers_are_skipped(self):
+        self.add(-100, "task_started")
+        self.add(-20, "task_complete")
+        self.assertEqual(self.st(0)[0::3], ("done", 0))
+        self.add(5, "task_started", "task_complete", name="b", source={"subagent": "guardian"})
+        self.assertEqual(self.st(6)[3], 0)
+
+    def test_choice(self):
+        self.c.event({"hook_event_name": "UserPromptSubmit", "session_id": "s", "cwd": "C:\\w\\mine"}, NOW)
+        self.add(5, "task_started")
+        for show, who, svc, n in (("both", "both", "chatgpt", 2), ("both", "claude", "claude", 1), ("both", "chatgpt", "chatgpt", 1),
+                                  ("claude", "chatgpt", "claude", 1), ("chatgpt", "claude", "chatgpt", 1)):
+            self.s.update({"show": show, "work_svc": who})
+            d = self.c.summary(NOW + 6)
+            self.assertEqual((d["svc"], d["count"]), (svc, n), (show, who))
+        self.s.update({"show": "claude"})
+        self.add(60, "task_complete")
+        self.assertEqual(self.c.done_id, 0)
 
 
 class TestClaude(unittest.TestCase):
@@ -396,7 +593,7 @@ class TestClaude(unittest.TestCase):
         self.ev("UserPromptSubmit", 5, sid="b", cwd="C:/w/site")
         self.ev("Stop", 60, sid="b", cwd="C:/w/site")
         s = self.st(61)
-        self.assertEqual((s["st"], s["done_id"], s["done"]), ("work", 1, {"project": "site", "sec": 55, "ago": 1}))
+        self.assertEqual((s["st"], s["done_id"], s["done"]), ("work", 1, {"svc": "claude", "project": "site", "sec": 55, "ago": 1}))
         self.ev("UserPromptSubmit", 70, sid="b")
         self.assertIsNone(self.st(71)["done"])
 

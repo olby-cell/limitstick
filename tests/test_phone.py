@@ -33,8 +33,8 @@ BIN = config.DATA / "phone.bin"
 LAN = "192.168.1.77"
 PROJECT = "ZebraSecretProject"
 KEYS = {"now", "ts", "lang", "demo", "ok", "error", "stale", "session_left", "session_reset", "week_left", "week_reset", "eta",
-        "warn1", "warn2", "week1", "week2", "pip_set", "party_sec", "claude"}
-CLAUDE_KEYS = {"st", "sec", "count", "done_ago"}
+        "warn1", "warn2", "week1", "week2", "pip_set", "party_sec", "claude", "service", "win", "gpt", "pip_svc", "graph_svc"}
+CLAUDE_KEYS = {"st", "svc", "sec", "count", "done_ago"}
 INFO = {"on", "url", "qr", "control", "approve"}
 APP = Path(config.__file__).parent
 FILES = ("/m", "/m/pip.js", "/m/icon.png", *(f"/m/{n}.js" for n in ("net", "ui", "charts", "projects", "pc", "stick", "settings")))
@@ -209,7 +209,7 @@ class TestData(unittest.TestCase):
     def test_claude_without_project_names(self):
         put(self.m, 10.0, 10.0)
         now = int(time.time())
-        self.assertEqual(self.get()["claude"], {"st": "idle", "sec": 0, "count": 0, "done_ago": None})
+        self.assertEqual(self.get()["claude"], {"st": "idle", "svc": "claude", "sec": 0, "count": 0, "done_ago": None})
         def ev(name, t, sid="sid-Private", **k):
             self.m.claude.event({"hook_event_name": name, "session_id": sid, "cwd": "C:\\w\\" + PROJECT, **k}, now + t)
         seen = []

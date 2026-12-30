@@ -7,7 +7,7 @@ import threading
 from ctypes import wintypes
 from pathlib import Path
 
-VERSION = "4.0"
+VERSION = "4.1"
 DEMO = os.environ.get("LIMITSTICK_DEMO") == "1"
 PORT = int(os.environ.get("LIMITSTICK_PORT", 8770))
 DISCOVERY_PORT = int(os.environ.get("LIMITSTICK_DISCOVERY_PORT", 8771))
@@ -27,6 +27,10 @@ log = logging.getLogger("limitstick")
 SCHEMA = {
     "lang":          ("ru",   ("ru", "en")),
     "source":        ("auto", ("auto", "key", "claude_code")),
+    "show":          ("claude", ("claude", "chatgpt", "both")),   # чьи лимиты показывать
+    "pip_svc":       ("both", ("claude", "chatgpt", "both")),     # когда показываем оба: чей лимит у Пипа
+    "work_svc":      ("both", ("claude", "chatgpt", "both")),     # чью работу показывает Пип и о чьей сигналит стик
+    "graph_svc":     ("both", ("claude", "chatgpt", "both")),     # и на графиках
     "notify":        (True,   bool),
     "warn1":         (20,     (5, 90)),
     "warn2":         (10,     (1, 50)),
@@ -46,8 +50,8 @@ SCHEMA = {
     "quiet_to":      (8,      (0, 23)),
     "offline":       ("off",  ("off", "clock")),
     "motion_wake":   (True,   bool),
-    "screens":       (2047,   (1, 2047)),     # какие экраны листаются, по биту на экран
-    "screens_known": (11,     (11, 11)),      # сколько экранов было, когда настройки сохраняли: новые включаем сами
+    "screens":       (4095,   (1, 4095)),     # какие экраны листаются, по биту на экран
+    "screens_known": (12,     (12, 12)),      # сколько экранов было, когда настройки сохраняли: новые включаем сами
     "pc_items":      (31,     (1, 31)),       # видеокарта, её температура и память, процессор, ОЗУ
     "pip_set":       ("mix",  ("mix", "seed", "wheel", "jar")),   # сценки Пипа: классика, семечка, колесо, банка
     "party_sec":     (10,     (3, 600)),      # сколько Пип радуется, потом засыпает
@@ -68,7 +72,7 @@ for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("li
         _ev + "_night":  (False,   bool),         # звучать и в тихие часы
     })
 # это можно менять кнопками стика; ключ и источник данных по сети не меняются
-STICK_KEYS = {"bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "pip_set", "party_sec", "stop_when_here", "lang"} | {
+STICK_KEYS = {"show", "pip_svc", "graph_svc", "work_svc", "bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "pip_set", "party_sec", "stop_when_here", "lang"} | {
     k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit", "uac", "bg")}
 
 # это видно и меняется с телефона
@@ -91,8 +95,10 @@ class Settings:
         try:
             saved = json.loads(path.read_text("utf-8"))
             self.values.update({k: v for k, v in saved.items() if k in SCHEMA and _valid(SCHEMA[k][1], v)})
-            if "screens" in saved and "screens_known" not in saved:
-                self.values["screens"] |= 1 << 10      # экран «Токены» появился в 4.0
+            if "screens" in saved:                    # «Токены» появились в 4.0, «ChatGPT» в 4.1
+                known = saved.get("screens_known", 10)
+                for bit in range(known if isinstance(known, int) and known >= 10 else 10, SCHEMA["screens_known"][0]):
+                    self.values["screens"] |= 1 << bit
         except FileNotFoundError:
             pass
         except (OSError, ValueError, AttributeError) as e:
