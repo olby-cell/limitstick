@@ -8,6 +8,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "app"))
 import approvals  # noqa: E402
 import chatgpt  # noqa: E402
 import claude  # noqa: E402
+import codexwork  # noqa: E402
 import config  # noqa: E402
 import history  # noqa: E402
 import pc  # noqa: E402
@@ -425,6 +427,71 @@ class TestUac(unittest.TestCase):
         self.assertEqual(w.summary(), {"on": False, "id": 1})
 
 
+class TestCodexWork(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(dir=TMP.name))
+        self.s = config.Settings()
+        self.s.update({"show": "both", "work_svc": "both", "done_min": 15})
+        self.addCleanup(self.s.update, {"show": "claude", "work_svc": "both", "done_min": 15})
+        self.c = claude.ClaudeState(self.s, idle=lambda: 0)
+        self.w = codexwork.CodexWork(self.c, self.dir, NOW)
+
+    def add(self, t, *kinds, name="a", source="vscode", tail="\n"):
+        p = self.dir / "2026" / "12" / "30" / f"{name}.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.fromtimestamp(NOW + t, timezone.utc).isoformat().replace("+00:00", "Z")
+        row = lambda kind, **k: json.dumps({"timestamp": stamp, "type": kind, "payload": k}, separators=(",", ":"))
+        with open(p, "a", encoding="utf-8", newline="") as f:
+            if not p.stat().st_size:
+                f.write(row("session_meta", id=name, source=source, cwd="C:\\w\\shop") + "\n")
+            f.write("".join(row("event_msg", type=k, last_agent_message="секрет") + tail for k in kinds))
+        os.utime(p, (NOW + t, NOW + t))
+        self.w.poll_once(NOW + t)
+
+    def st(self, t):
+        d = self.c.summary(NOW + t)
+        return d["st"], d["svc"], d["sec"], d["done_id"]
+
+    def test_work_done_abort(self):
+        self.add(5, "task_started")
+        self.assertEqual((self.st(10), self.c.summary(NOW + 10)["project"]), (("work", "chatgpt", 5, 0), "shop"))
+        self.add(45, "task_complete")
+        self.assertEqual(self.st(46), ("done", "chatgpt", 40, 1))
+        self.assertNotIn("секрет", str(self.c.sessions) + str(self.w.files))
+        self.add(60, "task_started")
+        self.add(90, "turn_aborted")
+        self.assertEqual(self.st(91)[0::3], ("idle", 1))
+
+    def test_half_line_and_silence(self):
+        self.add(1, "task_started", tail="")
+        self.assertEqual(self.st(2)[0], "idle")                 # строка ещё не дописана
+        self.add(3, "token_count", tail="\n")
+        self.add(4, "task_started")
+        self.assertEqual(self.st(5)[0], "work")
+        self.add(1700, "token_count")
+        self.assertEqual(self.st(3000)[0], "work")
+        self.assertEqual(self.st(1700 + claude.CODEX_TTL + 1)[0], "idle")
+
+    def test_before_start_is_silent_and_helpers_are_skipped(self):
+        self.add(-100, "task_started")
+        self.add(-20, "task_complete")
+        self.assertEqual(self.st(0)[0::3], ("done", 0))
+        self.add(5, "task_started", "task_complete", name="b", source={"subagent": "guardian"})
+        self.assertEqual(self.st(6)[3], 0)
+
+    def test_choice(self):
+        self.c.event({"hook_event_name": "UserPromptSubmit", "session_id": "s", "cwd": "C:\\w\\mine"}, NOW)
+        self.add(5, "task_started")
+        for show, who, svc, n in (("both", "both", "chatgpt", 2), ("both", "claude", "claude", 1), ("both", "chatgpt", "chatgpt", 1),
+                                  ("claude", "chatgpt", "claude", 1), ("chatgpt", "claude", "chatgpt", 1)):
+            self.s.update({"show": show, "work_svc": who})
+            d = self.c.summary(NOW + 6)
+            self.assertEqual((d["svc"], d["count"]), (svc, n), (show, who))
+        self.s.update({"show": "claude"})
+        self.add(60, "task_complete")
+        self.assertEqual(self.c.done_id, 0)
+
+
 class TestClaude(unittest.TestCase):
     def setUp(self):
         self.idle = 1000
@@ -526,7 +593,7 @@ class TestClaude(unittest.TestCase):
         self.ev("UserPromptSubmit", 5, sid="b", cwd="C:/w/site")
         self.ev("Stop", 60, sid="b", cwd="C:/w/site")
         s = self.st(61)
-        self.assertEqual((s["st"], s["done_id"], s["done"]), ("work", 1, {"project": "site", "sec": 55, "ago": 1}))
+        self.assertEqual((s["st"], s["done_id"], s["done"]), ("work", 1, {"svc": "claude", "project": "site", "sec": 55, "ago": 1}))
         self.ev("UserPromptSubmit", 70, sid="b")
         self.assertIsNone(self.st(71)["done"])
 

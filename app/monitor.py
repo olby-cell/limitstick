@@ -8,6 +8,7 @@ import config
 import chatgpt
 from approvals import Approvals
 from claude import ClaudeState
+from codexwork import CodexWork
 from config import DATA, DEMO, SOUNDS, log
 from history import KEEP, WINDOW, History, forecast, insights, spark
 from pc import PcLoad
@@ -244,6 +245,7 @@ class Monitor(Limits):
         self.gpt = ChatGpt(settings, notify)
         self.gpt.listeners = self.listeners
         self.claude = ClaudeState(settings)
+        self.codex_work = CodexWork(self.claude)
         self.pc = PcLoad()
         self.uac = UacWatch()
         self.approvals = Approvals(settings, self.claude, lambda: time.time() - self.stick["seen"] < 20)
@@ -328,7 +330,7 @@ class Monitor(Limits):
                "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
                        "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
                        "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "k1": s["week1"], "k2": s["week2"], "ru": s["lang"] == "ru",
-                       "scr": s["screens"], "show": config.SCHEMA["show"][1].index(s["show"]), "pips": config.SCHEMA["pip_svc"][1].index(s["pip_svc"]), "graphs": config.SCHEMA["graph_svc"][1].index(s["graph_svc"]), "pip": config.SCHEMA["pip_set"][1].index(s["pip_set"]), "party": s["party_sec"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
+                       "scr": s["screens"], "show": config.SCHEMA["show"][1].index(s["show"]), "pips": config.SCHEMA["pip_svc"][1].index(s["pip_svc"]), "graphs": config.SCHEMA["graph_svc"][1].index(s["graph_svc"]), "works": config.SCHEMA["work_svc"][1].index(s["work_svc"]), "pip": config.SCHEMA["pip_set"][1].index(s["pip_set"]), "party": s["party_sec"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
                        "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit"),
                        "uac": self.signal("uac"), "bg": self.signal("bg")}}
         if ask := self.approvals.current():
@@ -367,7 +369,7 @@ class Monitor(Limits):
 
     @staticmethod
     def _claude(c, project):
-        out = {"st": c["st"], "sec": c["sec"], "count": c["count"], "done_ago": c["done"]["ago"] if c["done"] else None}
+        out = {"st": c["st"], "svc": c["svc"], "sec": c["sec"], "count": c["count"], "done_ago": c["done"]["ago"] if c["done"] else None}
         return {**out, "project": c["project"]} if project else out
 
     def phone_live(self):

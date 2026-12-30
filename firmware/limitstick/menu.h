@@ -70,6 +70,7 @@ void buildMenu() {
       add(L("Лимиты", "Limits"), (const char*[]){"Claude", "ChatGPT", L("оба", "both")}[cfgShow], []() { cfgShow = (cfgShow + 1) % 3; saveCfg("show", cfgShow); });
       if (cfgShow == 2) {                        // чей лимит у Пипа и на графике, когда показываем оба
         static const auto who = [](int v) { return String((const char*[]){"Claude", "ChatGPT", L("оба", "both")}[v]); };
+        add(L("Работа", "Work"), who(cfgWorkSvc), []() { cfgWorkSvc = (cfgWorkSvc + 1) % 3; saveCfg("work_svc", cfgWorkSvc); });
         add(L("У Пипа", "Pip shows"), who(cfgPipSvc), []() { cfgPipSvc = (cfgPipSvc + 1) % 3; saveCfg("pip_svc", cfgPipSvc); });
         add(L("На графике", "Graph shows"), who(cfgGraphSvc), []() { cfgGraphSvc = (cfgGraphSvc + 1) % 3; saveCfg("graph_svc", cfgGraphSvc); });
       }

@@ -186,7 +186,7 @@ void renderPip() {
     line = lost ? L("Где компьютер?", "Where's my PC?") : party ? L("Готово!", "Done!") : L("Жду ответа", "Need an answer");
   } else if (clSt == CL_WORK) {
     drawScene(PS_WORK, ch);
-    line = L("Работаем ", "Working ") + String(t);
+    line = (clGpt ? String("ChatGPT ") : String(L("Работаем ", "Working "))) + String(t);
   } else if (clSt == CL_BG) {
     drawScene(PS_BACK, ch);
     line = L("В фоне ", "Background ") + String(t);
@@ -513,7 +513,7 @@ void drawSignal(bool wait) {
   cv.setFont(&FONT_CYR);
   cv.setTextDatum(middle_left);
   cv.setTextColor(ink);
-  cv.drawString("Claude", 134, 34);
+  cv.drawString(!wait && doneGpt ? "ChatGPT" : "Claude", 134, 34);
   cv.drawString(wait ? L("ждёт", "needs") : L("закончил", "is done"), 134, 55);
   if (wait) cv.drawString(L("ответа!", "you!"), 134, 76);
   cv.setFont(&FONT_SM);

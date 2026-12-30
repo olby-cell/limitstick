@@ -115,7 +115,8 @@
 
   function drawClaude(c) {
     const st = CL[c.st] ? c.st : "idle", sec = Math.max(0, c.sec || 0), more = [];
-    put(ui.claude, t(...CL[st]));
+    const say = t(...CL[st]);
+    put(ui.claude, c.svc === "chatgpt" ? say.replace("Claude Code", "ChatGPT") : say);
     ui.claude.className = old ? "dim" : st === "wait" ? "warn" : st === "idle" ? "dim" : "good";
     if (st !== "idle") {
       if (c.project) more.push(t(`Проект: ${c.project}`, `Project: ${c.project}`));

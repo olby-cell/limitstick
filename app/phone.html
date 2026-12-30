@@ -489,7 +489,7 @@ function draw(){
   const t=now(),ok=conn==="ok"&&!!D;let st="offline",text="",sub="";
   if(ok){const c=D.claude||{};st=L.cl[c.st]?c.st:"idle";
     if(st==="idle"||st==="done")st=doneAt&&t-doneAt<(D.party_sec||0)?"done":"idle";
-    text=L.cl[st];
+    text=c.svc==="chatgpt"?L.cl[st].replace("Claude Code","ChatGPT"):L.cl[st];
     const more=st==="idle"?[]:[c.project||""];
     if(st==="done")more.push(L.ago(clock(t-doneAt)));
     else if(st!=="idle"&&base){more.push(clock(t-base.start));if(c.count>1)more.push(L.many(c.count))}

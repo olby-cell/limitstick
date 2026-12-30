@@ -62,10 +62,10 @@ String err = "";
 int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10, cfgK1 = 20, cfgK2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
 int  cfgPip = 0, cfgParty = 10;       // набор сценок и сколько секунд Пип радуется
-int  cfgScreens = 4095, cfgPc = 31, cfgShow = 0, cfgPipSvc = 2, cfgGraphSvc = 2;   // по биту на экран и на датчик
+int  cfgScreens = 4095, cfgPc = 31, cfgShow = 0, cfgPipSvc = 2, cfgGraphSvc = 2, cfgWorkSvc = 2;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
-// чем занят Claude
+// чем занят Claude или ChatGPT (Codex)
 enum { CL_IDLE, CL_WORK, CL_WAIT, CL_DONE, CL_BG };
 int  clSt = CL_IDLE, clBg = 0;
 long clSec = 0, lastWait = -1, lastDone = -1, lastTest = -1, lastUac = -1, lastBg = -1;
@@ -73,7 +73,7 @@ unsigned long clAt = 0;
 String clProject, doneProject;        // закончить могла и не та сессия, что сейчас на экране
 long doneSec = 0;
 unsigned long doneAt = 0;
-bool clRepeat = false;
+bool clRepeat = false, clGpt = false, doneGpt = false;   // это работа ChatGPT
 
 // нагрузка компьютера
 const int PC_HIST = 60;
@@ -794,11 +794,11 @@ void applyConfig(JsonObject c) {
     JsonArray a = c[EV_KEY[e]];
     if (a.size() == 5) sig[e] = {constrain(a[0].as<int>(), 0, SOUNDS - 1), a[1], a[2], a[3], a[4]};
   }
-  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty, show = c["show"] | 0, ps = c["pips"] | 2, gs = c["graphs"] | 2;
+  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty, show = c["show"] | 0, ps = c["pips"] | 2, gs = c["graphs"] | 2, ws = c["works"] | 2;
   bool clk = c["clock"] | cfgClock, ru = c["ru"] | cfgRu;
-  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty && show == cfgShow && ps == cfgPipSvc && gs == cfgGraphSvc) return;
+  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty && show == cfgShow && ps == cfgPipSvc && gs == cfgGraphSvc && ws == cfgWorkSvc) return;
   if (bri != cfgBri) { wakeScreen(); M5.Display.setBrightness(bri); }
-  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party; cfgShow = constrain(show, 0, 2); cfgPipSvc = constrain(ps, 0, 2); cfgGraphSvc = constrain(gs, 0, 2);
+  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party; cfgShow = constrain(show, 0, 2); cfgPipSvc = constrain(ps, 0, 2); cfgGraphSvc = constrain(gs, 0, 2); cfgWorkSvc = constrain(ws, 0, 2);
   storeConfig();
   menuDirty = true;
 }
@@ -812,6 +812,7 @@ void applyClaude(JsonObject c) {
   clSec = c["sec"] | 0L;
   clAt = millis();
   clProject = c["project"] | "";
+  clGpt = String(c["svc"] | "") == "chatgpt";
   clRepeat = c["repeat"] | false;
   long w = c["wait_id"] | 0L, d = c["done_id"] | 0L;
   if (clSt != CL_WAIT) evOpen[EV_WAIT] = false;
@@ -821,6 +822,7 @@ void applyClaude(JsonObject c) {
   if (fin.isNull()) evOpen[EV_DONE] = false;
   else if (lastDone >= 0 && d != lastDone) {
     doneProject = fin["project"] | "";
+    doneGpt = String(fin["svc"] | "") == "chatgpt";
     doneSec = fin["sec"] | 0L;
     openSignal(EV_DONE);
   }

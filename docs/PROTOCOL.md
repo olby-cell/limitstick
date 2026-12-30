@@ -62,14 +62,14 @@ From an app in demo mode (`LIMITSTICK_DEMO=1`), with `spark` shortened:
   "now": 1798048847, "tz": 7200, "svc": "claude", "demo": true,
   "ping": 0, "msg_id": 0, "msg": "", "test_id": 0, "test": "",
   "claude": {
-    "st": "bg", "sec": 207, "project": "online-shop", "count": 1, "repeat": false,
+    "st": "bg", "svc": "claude", "sec": 207, "project": "online-shop", "count": 1, "repeat": false,
     "wait_id": 29967481, "bg_id": 29967481, "done_id": 29967480, "bg": 1, "done": null
   },
   "uac": {"on": false, "id": 0},
   "cfg": {
     "bri": 128, "dim": 0, "vol": 255, "quiet": false, "clock": false, "motion": true,
     "w1": 20, "w2": 10, "wf": true, "k1": 20, "k2": 10, "ru": true,
-    "scr": 4095, "show": 0, "pips": 2, "graphs": 2, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
+    "scr": 4095, "show": 0, "pips": 2, "graphs": 2, "works": 2, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
     "wait": [1, 100, 1, 10, 0], "done": [4, 100, 1, 0, 0], "limit": [5, 100, 1, 0, 0],
     "uac": [2, 100, 1, 10, 0], "bg": [7, 100, 1, 0, 0]
   },
@@ -145,20 +145,21 @@ The remaining fields (`claude`, `cfg`, `uac` and so on) are sent even when `ok` 
 | `msg_id`, `msg` | integer, string | Number and text of the last message from the panel, up to 80 characters |
 | `test_id`, `test` | integer, string | Number and name of the last signal tested from the panel: `wait`, `done`, `limit`, `uac` or `bg` |
 
-### Claude Code: `claude`
+### Claude Code and Codex: `claude`
 
-These values come from Claude Code hooks. Without them `st` stays `idle`.
+These values come from Claude Code hooks and from the task logs Codex keeps on the computer. Without either `st` stays `idle`. Codex reports only `work` and `done`.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `st` | string | `idle`: nothing is happening. `work`: working. `wait`: waiting for the person. `bg`: the answer is ready but background tasks are running. `done`: finished |
+| `svc` | `claude` or `chatgpt` | Whose work it is. Since 4.1 |
 | `sec` | integer, seconds | `work` and `bg`: time since the work began. `wait`: time since the question. `done`: how long the work took. `idle`: 0 |
 | `project` | string | Folder name of the session, up to 24 characters; may be empty |
 | `count` | integer | Sessions that are working or waiting |
 | `bg` | integer | Background tasks in sessions with the `bg` state |
 | `repeat` | boolean | Whether the "waiting" signal should be repeated. Becomes `false` when the person has used the PC since the question, if that setting is on |
 | `wait_id`, `done_id`, `bg_id` | integer | Signal numbers, see [Signals](#signals) |
-| `done` | object or `null` | The last finished session: `project`, `sec` (how long it took) and `ago` (seconds since it finished). It may be a different session from the one in `st` |
+| `done` | object or `null` | The last finished session: `svc`, `project`, `sec` (how long it took) and `ago` (seconds since it finished). It may be a different session from the one in `st` |
 
 With several sessions, `st` describes the most important one, in the order `wait`, `work`, `bg`, `done`. `done` is reported for up to 10 minutes.
 
@@ -203,6 +204,7 @@ GPU values are available only for NVIDIA cards. The PC measures every 2 seconds 
 | `k1`, `k2` | integer, % left | Warning levels for the weekly limit |
 | `ru` | boolean | `true`: Russian. `false`: English |
 | `show` | 0..2 | Whose limits to show: `claude`, `chatgpt`, `both` |
+| `works` | 0..2 | When both are shown: whose work `claude` describes. The app already filters it, the stick needs it only for the menu |
 | `pips`, `graphs` | 0..2 | When both are shown: whose limit Pip and the graph show. Same values as `show`. Ignore them when `gpt` is missing |
 | `scr` | 1..4095 | Enabled screens, one bit each. From bit 0: ORBIT, TERMINAL, BLOCK, CELL, CLASSIC, FORECAST, GRAPH, PIP, CLOCK, PC, TOKENS, CHATGPT |
 | `pip` | 0..3 | Pip's scenes: `mix`, `seed`, `wheel`, `jar` |
@@ -276,6 +278,7 @@ Names here differ from the short names in `cfg`:
 | `show` | 0..2 | `show` |
 | `pip_svc` | 0..2 | `pips` |
 | `graph_svc` | 0..2 | `graphs` |
+| `work_svc` | 0..2 | `works` |
 | `screens` | 1..4095 | `scr` |
 | `pc_items` | 1..31 | `pcm` |
 | `pc_awake` | 0 or 1 | `awake` |

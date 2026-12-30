@@ -1,4 +1,5 @@
 """Чем занят Claude Code: работает, ждёт ответа, оставил работу в фоне или закончил. Источник — официальные hooks.
+Сюда же codexwork.py сообщает о работе Codex (ChatGPT).
 
 Документация: https://code.claude.com/docs/en/hooks
 Храним только номер сессии, имя папки и состояние. Текст запросов и команд не сохраняется.
@@ -23,6 +24,7 @@ EVENTS = {
     "Stop": None, "StopFailure": None, "Interrupt": None, "SessionEnd": None,
 }
 WORK_TTL, WAIT_TTL, DONE_TTL = 3 * 3600, 3600, 600
+CODEX_TTL = 1800      # Codex пишет журнал всё время: молчит полчаса — задачу бросили
 
 
 def background(d):
@@ -52,8 +54,21 @@ class ClaudeState:
         self.last_seen = 0
         self.on_answer = lambda sid, agent=None: None   # вопрос снят
 
-    def event(self, d, now=None):
+    def watches(self, svc):
+        """Следим ли за этим сервисом. Когда показываем один, то только за ним."""
+        s = self.settings
+        return (s["work_svc"] if s["show"] == "both" else s["show"]) in (svc, "both")
+
+    def alive(self, sid, now):
+        """Задача жива, хотя новых событий нет."""
+        with self.lock:
+            if s := self.sessions.get(sid):
+                s["touch"] = max(s["touch"], now)
+
+    def event(self, d, now=None, svc="claude", loud=True):
+        """loud=False: событие было до запуска программы, сигналить о нём поздно."""
         now = now or time.time()
+        loud = loud and self.watches(svc)
         name, sid = d.get("hook_event_name"), str(d.get("session_id") or "")
         if not sid or name not in EVENTS:
             return
@@ -65,7 +80,7 @@ class ClaudeState:
             if name == "SessionEnd":
                 self.sessions.pop(sid, None)
                 return
-            s = self.sessions.setdefault(sid, {"st": "work", "since": now, "started": now, "project": "", "waits": {}})
+            s = self.sessions.setdefault(sid, {"st": "work", "since": now, "started": now, "project": "", "waits": {}, "svc": svc})
             cwd = str(d.get("cwd") or "").replace("\\", "/").rstrip("/")
             s["project"] = "" if "scratch-workspaces" in cwd else cwd.split("/")[-1][:24]
             s["touch"] = now
@@ -74,7 +89,7 @@ class ClaudeState:
                 s.update(st="work", since=now, started=now, waits={})
             elif name in ("PermissionRequest", "Notification") or (name == "PreToolUse" and asks):
                 if not s["waits"]:
-                    self.wait_id += 1
+                    self.wait_id += loud
                     s.update(st="wait", since=now, before="bg" if s["st"] == "bg" else "work")
                     s["waits"][agent] = (now, tool)
                 elif name != "Notification":      # напоминание о том же вопросе новым не считаем
@@ -97,11 +112,11 @@ class ClaudeState:
                 long = now - s["started"] >= self.settings["done_min"]
                 if bg:                               # ответ готов, но работа ещё идёт
                     if s["st"] != "bg" and (long or not was):
-                        self.bg_id += 1
+                        self.bg_id += loud
                     s.update(st="bg", since=now, bg=bg, bg_since=was or s["started"], waits={})
                     return
                 if s["st"] != "done" and (long or was):   # после фоновой работы «готово» звучит всегда
-                    self.done_id += 1
+                    self.done_id += loud
                 s.update(st="done", since=now, took=round(now - (was or s["started"])), waits={})
             elif name == "Interrupt":
                 s.pop("bg_since", None)
@@ -119,17 +134,21 @@ class ClaudeState:
         if DEMO:  # работает 30 с, ждёт ответа 10 с, в фоне 8 с, готово 12 с
             n, t = divmod(int(now), 60)
             st, sec = ("work", 160 + t) if t < 30 else ("wait", t - 30) if t < 40 else ("bg", 160 + t) if t < 48 else ("done", 208)
-            return {"st": st, "sec": sec, "project": "online-shop", "count": 1 if st != "done" else 0,
+            svc = "chatgpt" if self.watches("chatgpt") and (n % 2 or not self.watches("claude")) else "claude"
+            if svc == "chatgpt" and st in ("wait", "bg"):       # таких сигналов от Codex нет
+                st, sec = "work", 160 + t
+            return {"st": st, "svc": svc, "sec": sec, "project": "online-shop", "count": 1 if st != "done" else 0,
                     "repeat": st == "wait", "wait_id": n + (t >= 30), "bg_id": n + (t >= 40),
                     "done_id": n + (t >= 48), "bg": int(st == "bg"),
-                    "done": {"project": "online-shop", "sec": 208, "ago": t - 48} if st == "done" else None}
+                    "done": {"svc": svc, "project": "online-shop", "sec": 208, "ago": t - 48} if st == "done" else None}
         ttl = {"work": WORK_TTL, "wait": WAIT_TTL, "bg": WORK_TTL, "done": DONE_TTL, "idle": 0}
         with self.lock:
             for k in [k for k, s in self.sessions.items() if now - s["touch"] > WORK_TTL]:
                 del self.sessions[k]
-            live = [s for s in self.sessions.values() if s["st"] != "idle" and now - s["touch"] < ttl[s["st"]]]
+            live = [s for s in self.sessions.values() if s["st"] != "idle" and self.watches(s["svc"])
+                    and now - s["touch"] < (CODEX_TTL if s["svc"] == "chatgpt" and s["st"] == "work" else ttl[s["st"]])]
             best = min(live, key=lambda s: (("wait", "work", "bg", "done").index(s["st"]), -s["since"]), default=None)
-            out = {"st": best["st"] if best else "idle", "wait_id": self.wait_id, "done_id": self.done_id,
+            out = {"st": best["st"] if best else "idle", "svc": best["svc"] if best else "claude" if self.watches("claude") else "chatgpt", "wait_id": self.wait_id, "done_id": self.done_id,
                    "bg_id": self.bg_id, "done": None, "bg": sum(s["bg"] for s in live if s["st"] == "bg"), "repeat": False,
                    "sec": 0, "project": "", "count": sum(s["st"] in ("work", "wait") for s in live)}
             if best:
@@ -138,7 +157,7 @@ class ClaudeState:
             # закончить могла и не та сессия, которая сейчас на экране: стик сообщит о ней отдельно
             last = max((s for s in live if s["st"] == "done"), key=lambda s: s["since"], default=None)
             if last:
-                out["done"] = {"project": last["project"], "sec": last.get("took", 0), "ago": max(0, int(now - last["since"]))}
+                out["done"] = {"svc": last["svc"], "project": last["project"], "sec": last.get("took", 0), "ago": max(0, int(now - last["since"]))}
             waiting = [s["since"] for s in live if s["st"] == "wait"]
         if waiting:
             # человек подошёл к компьютеру после вопроса — больше не пищим
