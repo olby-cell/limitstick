@@ -199,7 +199,7 @@ class Limits:
                         fc.update(rate=None, eta=0, proj=None, safe_rate=None)
         return cur, fc, err, active, now
 
-    def brief(self):
+    def brief(self, graph=False):
         """Коротко о лимитах: для второго сервиса на стике, в панели и на телефоне."""
         cur, fc, err, _, now = self.snapshot()
         out = {"ok": not err, "error": err[0] if err else None}
@@ -207,6 +207,10 @@ class Limits:
             return out
         left = lambda k: max(0, min(100, 100 - round(cur[k + "_used"])))
         eta = fc.get("eta") or 0
+        if graph:                    # линия и прогноз для графика на стике
+            win = cur.get("win", WINDOW)
+            out.update(rate=-1 if fc.get("rate") is None else fc["rate"], proj=-1 if fc.get("proj") is None else fc["proj"],
+                       spark=spark(self.history.rows(now - win), cur["session_reset"], now, win))
         return {**out, "left": left("session"), "reset": int(cur["session_reset"]), "win": cur.get("win", WINDOW), "ts": int(cur["ts"]),
                 "week_left": left("week"), "week_reset": int(cur["week_reset"]), "eta": int(eta) if eta > now else 0}
 
@@ -273,8 +277,16 @@ class Monitor(Limits):
         """Чьи лимиты на главных экранах. Когда показываем оба, главный Claude, а ChatGPT идёт рядом."""
         return self.gpt if self.settings["show"] == "chatgpt" else self
 
-    def second(self):
-        return self.gpt.brief() if self.settings["show"] == "both" else None
+    @property
+    def charted(self):
+        """Чья история на графиках. При выборе «оба» основная линия Claude, вторую панель и телефон просят отдельно."""
+        return self.gpt if self.settings["show"] == "both" and self.settings["graph_svc"] == "chatgpt" else self.main
+
+    def history_of(self, svc=None):
+        return (self.gpt if svc == "chatgpt" and self.settings["show"] == "both" else self.charted).history
+
+    def second(self, graph=False):
+        return self.gpt.brief(graph) if self.settings["show"] == "both" else None
 
     def refresh(self):
         self.wake.set()
@@ -316,12 +328,12 @@ class Monitor(Limits):
                "cfg": {"bri": s["bright"], "dim": s["dim_after"], "vol": s["volume"] if s["sound"] else 0,
                        "quiet": self.quiet(), "clock": s["offline"] == "clock", "motion": s["motion_wake"],
                        "w1": s["warn1"], "w2": s["warn2"], "wf": s["warn_forecast"], "k1": s["week1"], "k2": s["week2"], "ru": s["lang"] == "ru",
-                       "scr": s["screens"], "show": config.SCHEMA["show"][1].index(s["show"]), "pip": config.SCHEMA["pip_set"][1].index(s["pip_set"]), "party": s["party_sec"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
+                       "scr": s["screens"], "show": config.SCHEMA["show"][1].index(s["show"]), "pips": config.SCHEMA["pip_svc"][1].index(s["pip_svc"]), "graphs": config.SCHEMA["graph_svc"][1].index(s["graph_svc"]), "pip": config.SCHEMA["pip_set"][1].index(s["pip_set"]), "party": s["party_sec"], "pcm": s["pc_items"], "here": s["stop_when_here"], "awake": s["pc_awake"], "quick": s["approve_quick"],
                        "wait": self.signal("wait"), "done": self.signal("done"), "limit": self.signal("limit"),
                        "uac": self.signal("uac"), "bg": self.signal("bg")}}
         if ask := self.approvals.current():
             out["ask"] = ask
-        if gpt := self.second():
+        if gpt := self.second(graph=True):
             out["gpt"] = gpt
         if self.projects and (tok := self.projects.totals()):
             out["tok"] = tok
@@ -347,7 +359,7 @@ class Monitor(Limits):
         out = {"now": now, "service": self.main.service, "win": cur.get("win", WINDOW) if cur else WINDOW, "gpt": self.second(), "ts": int(cur["ts"]) if cur else 0, "lang": s["lang"], "demo": DEMO, "ok": not err, "error": err[0] if err else None, "stale": bool(err and cur),
                 "session_left": left("session"), "session_reset": int(cur["session_reset"] or 0) if cur else 0,
                 "week_left": left("week"), "week_reset": int(cur["week_reset"] or 0) if cur else 0, "eta": int(eta) if eta > now else 0,
-                **{k: s[k] for k in ("warn1", "warn2", "week1", "week2", "pip_set", "party_sec")},
+                **{k: s[k] for k in ("warn1", "warn2", "week1", "week2", "pip_set", "party_sec", "pip_svc", "graph_svc")},
                 "claude": self._claude(c, full)}
         if full:
             out.update(forecast={k: fc.get(k) if cur else None for k in ("rate", "proj", "safe_rate", "week_proj", "week_pace")}, source=active)
@@ -376,4 +388,4 @@ class Monitor(Limits):
                 "has_key": self.key_source is not None, "stick": st}
 
     def insights(self):
-        return insights(self.main.history.rows(int(time.time()) - min(KEEP, 30 * 86400)))
+        return insights(self.charted.history.rows(int(time.time()) - min(KEEP, 30 * 86400)))

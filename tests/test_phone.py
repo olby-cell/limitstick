@@ -33,7 +33,7 @@ BIN = config.DATA / "phone.bin"
 LAN = "192.168.1.77"
 PROJECT = "ZebraSecretProject"
 KEYS = {"now", "ts", "lang", "demo", "ok", "error", "stale", "session_left", "session_reset", "week_left", "week_reset", "eta",
-        "warn1", "warn2", "week1", "week2", "pip_set", "party_sec", "claude", "service", "win", "gpt"}
+        "warn1", "warn2", "week1", "week2", "pip_set", "party_sec", "claude", "service", "win", "gpt", "pip_svc", "graph_svc"}
 CLAUDE_KEYS = {"st", "sec", "count", "done_ago"}
 INFO = {"on", "url", "qr", "control", "approve"}
 APP = Path(config.__file__).parent

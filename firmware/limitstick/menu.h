@@ -68,6 +68,11 @@ void buildMenu() {
       menuTitle = L("Экран", "Screen");
       add(L("Какие экраны", "Screens"), ">", []() { openMenu(MENU_SCREENS); });
       add(L("Лимиты", "Limits"), (const char*[]){"Claude", "ChatGPT", L("оба", "both")}[cfgShow], []() { cfgShow = (cfgShow + 1) % 3; saveCfg("show", cfgShow); });
+      if (cfgShow == 2) {                        // чей лимит у Пипа и на графике, когда показываем оба
+        static const auto who = [](int v) { return String((const char*[]){"Claude", "ChatGPT", L("оба", "both")}[v]); };
+        add(L("У Пипа", "Pip shows"), who(cfgPipSvc), []() { cfgPipSvc = (cfgPipSvc + 1) % 3; saveCfg("pip_svc", cfgPipSvc); });
+        add(L("На графике", "Graph shows"), who(cfgGraphSvc), []() { cfgGraphSvc = (cfgGraphSvc + 1) % 3; saveCfg("graph_svc", cfgGraphSvc); });
+      }
       add(L("Пип", "Pip"), (const char*[]){L("Классика", "Classic"), L("Семечка", "Seed"), L("Колесо", "Wheel"), L("Банка", "Jar")}[cfgPip], []() {
         cfgPip = (cfgPip + 1) % 4; saveCfg("pip_set", cfgPip); });
       add(L("Яркость", "Brightness"), String(cfgBri * 100 / 255) + "%", []() {

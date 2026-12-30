@@ -69,7 +69,7 @@ From an app in demo mode (`LIMITSTICK_DEMO=1`), with `spark` shortened:
   "cfg": {
     "bri": 128, "dim": 0, "vol": 255, "quiet": false, "clock": false, "motion": true,
     "w1": 20, "w2": 10, "wf": true, "k1": 20, "k2": 10, "ru": true,
-    "scr": 4095, "show": 0, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
+    "scr": 4095, "show": 0, "pips": 2, "graphs": 2, "pip": 0, "party": 10, "pcm": 31, "here": true, "awake": true, "quick": true,
     "wait": [1, 100, 1, 10, 0], "done": [4, 100, 1, 0, 0], "limit": [5, 100, 1, 0, 0],
     "uac": [2, 100, 1, 10, 0], "bg": [7, 100, 1, 0, 0]
   },
@@ -130,6 +130,7 @@ All times are Unix time in seconds, UTC.
 | `week_left`, `week_reset` | integers | Weekly limit: % left, reset time |
 | `eta` | integer | When the main window will run out at this speed. `0`: not expected before the reset |
 | `ts` | integer | When the limits were read |
+| `rate`, `proj`, `spark` | as above | The same as the main fields, for the ChatGPT main window |
 
 The remaining fields (`claude`, `cfg`, `uac` and so on) are sent even when `ok` is `false`.
 
@@ -202,6 +203,7 @@ GPU values are available only for NVIDIA cards. The PC measures every 2 seconds 
 | `k1`, `k2` | integer, % left | Warning levels for the weekly limit |
 | `ru` | boolean | `true`: Russian. `false`: English |
 | `show` | 0..2 | Whose limits to show: `claude`, `chatgpt`, `both` |
+| `pips`, `graphs` | 0..2 | When both are shown: whose limit Pip and the graph show. Same values as `show`. Ignore them when `gpt` is missing |
 | `scr` | 1..4095 | Enabled screens, one bit each. From bit 0: ORBIT, TERMINAL, BLOCK, CELL, CLASSIC, FORECAST, GRAPH, PIP, CLOCK, PC, TOKENS, CHATGPT |
 | `pip` | 0..3 | Pip's scenes: `mix`, `seed`, `wheel`, `jar` |
 | `party` | 3..600, seconds | How long Pip celebrates before going to sleep |
@@ -272,6 +274,8 @@ Names here differ from the short names in `cfg`:
 | `motion_wake` | 0 or 1 | `motion` |
 | `offline` | 0 `off`, 1 `clock` | `clock` |
 | `show` | 0..2 | `show` |
+| `pip_svc` | 0..2 | `pips` |
+| `graph_svc` | 0..2 | `graphs` |
 | `screens` | 1..4095 | `scr` |
 | `pc_items` | 1..31 | `pcm` |
 | `pc_awake` | 0 or 1 | `awake` |

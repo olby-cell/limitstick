@@ -31,6 +31,7 @@ constexpr uint32_t C_ACCENT = 0xEBA45A;  // цвет Пипа
 constexpr uint32_t C_GREEN  = 0x3DDC97;
 constexpr uint32_t C_AMBER  = 0xFFB547;
 constexpr uint32_t C_RED    = 0xFF5A5F;
+constexpr uint32_t C_BLUE   = 0x5CB8E6;  // линия ChatGPT рядом с Claude
 constexpr uint32_t TFT_WHITE_RGB = 0xFFFFFF;
 
 M5Canvas cv(&M5.Display);
@@ -45,7 +46,10 @@ long win = 18000;                     // длина главного окна, �
 // ChatGPT рядом с Claude, когда в настройках выбраны оба
 bool gptOn = false;
 int  gLeft = -1, gWeek = -1, gPrev = -1, gPrevWeek = -1;
-long gReset = 0, gWeekReset = 0, gWin = 18000;
+long gReset = 0, gWeekReset = 0, gWin = 18000, gEta = 0;
+float gRate = -1;
+int  gProj = -1, gSparkN = 0;
+int8_t gSpark[60];
 String gErr = "";
 int8_t sparkV[60];
 int  sparkN = 0;
@@ -58,7 +62,7 @@ String err = "";
 int  cfgBri = 128, cfgDim = 0, cfgVol = 255, cfgW1 = 20, cfgW2 = 10, cfgK1 = 20, cfgK2 = 10;
 bool cfgQuiet = false, cfgClock = false, cfgMotion = true, cfgWf = true, cfgRu = true, cfgHere = true, cfgAwake = true, cfgQuick = true;
 int  cfgPip = 0, cfgParty = 10;       // набор сценок и сколько секунд Пип радуется
-int  cfgScreens = 4095, cfgPc = 31, cfgShow = 0;   // по биту на экран и на датчик
+int  cfgScreens = 4095, cfgPc = 31, cfgShow = 0, cfgPipSvc = 2, cfgGraphSvc = 2;   // по биту на экран и на датчик
 String pendingSet;                    // изменено кнопками, ещё не отправлено в приложение
 
 // чем занят Claude
@@ -790,11 +794,11 @@ void applyConfig(JsonObject c) {
     JsonArray a = c[EV_KEY[e]];
     if (a.size() == 5) sig[e] = {constrain(a[0].as<int>(), 0, SOUNDS - 1), a[1], a[2], a[3], a[4]};
   }
-  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty, show = c["show"] | 0;
+  int bri = c["bri"] | cfgBri, dim = c["dim"] | cfgDim, vol = c["vol"] | cfgVol, scr = c["scr"] | cfgScreens, pcm = c["pcm"] | cfgPc, pip = c["pip"] | cfgPip, party = c["party"] | cfgParty, show = c["show"] | 0, ps = c["pips"] | 2, gs = c["graphs"] | 2;
   bool clk = c["clock"] | cfgClock, ru = c["ru"] | cfgRu;
-  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty && show == cfgShow) return;
+  if (bri == cfgBri && dim == cfgDim && vol == cfgVol && scr == cfgScreens && pcm == cfgPc && clk == cfgClock && ru == cfgRu && pip == cfgPip && party == cfgParty && show == cfgShow && ps == cfgPipSvc && gs == cfgGraphSvc) return;
   if (bri != cfgBri) { wakeScreen(); M5.Display.setBrightness(bri); }
-  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party; cfgShow = constrain(show, 0, 2);
+  cfgBri = bri; cfgDim = dim; cfgVol = vol; cfgScreens = scr; cfgPc = pcm; cfgClock = clk; cfgRu = ru; cfgPip = constrain(pip, 0, 3); cfgParty = party; cfgShow = constrain(show, 0, 2); cfgPipSvc = constrain(ps, 0, 2); cfgGraphSvc = constrain(gs, 0, 2);
   storeConfig();
   menuDirty = true;
 }
@@ -864,7 +868,10 @@ void applyGpt(JsonObject g) {                  // второй сервис: п�
   gErr = g["ok"] | false ? "" : errText(g["error"] | "");
   if (g["left"].isNull()) { gLeft = -1; return; }
   gLeft = g["left"]; gWeek = g["week_left"] | -1;
-  gReset = g["reset"] | 0L; gWeekReset = g["week_reset"] | 0L; gWin = g["win"] | 18000L;
+  gReset = g["reset"] | 0L; gWeekReset = g["week_reset"] | 0L; gWin = max(3600L, g["win"] | 18000L);
+  gEta = g["eta"] | 0L; gRate = g["rate"] | -1.f; gProj = g["proj"] | -1;
+  gSparkN = 0;
+  for (JsonVariant v : g["spark"].as<JsonArray>()) if (gSparkN < 60) gSpark[gSparkN++] = v.as<int>();
   if (gErr.length()) return;
   auto low = [](int was, int now, int a, int b) { return was >= 0 && ((was > b && now <= b) || (was > a && now <= a)); };
   if (gPrev >= 0 && gLeft - gPrev >= 30) { overlay(L("ChatGPT: лимит снова есть", "ChatGPT limit is back"), String(gLeft) + L("% доступно", "% available"), C_GREEN, 8000); openSignal(EV_LIMIT); }

@@ -18,14 +18,14 @@ String fitLine(String s, int width) {
 tm localTm(long epoch) { time_t t = (time_t)epoch + tzOff; tm r; gmtime_r(&t, &r); return r; }
 String clockStr(long epoch) { tm r = localTm(epoch); char b[8]; snprintf(b, sizeof(b), "%02d:%02d", r.tm_hour, r.tm_min); return b; }
 
-// окно длиннее суток: одного времени мало, показываем день
-String whenStr(long epoch) {
-  if (win <= 86400) return clockStr(epoch);
+String dayStr(long epoch) {
   tm r = localTm(epoch);
   char b[8];
   snprintf(b, sizeof(b), "%02d.%02d", r.tm_mday, r.tm_mon + 1);
   return b;
 }
+// окно длиннее суток: одного времени мало, показываем день
+String whenStr(long epoch) { return win <= 86400 ? clockStr(epoch) : dayStr(epoch); }
 
 void header(const char* title) {
   cv.fillScreen(C_BG);
@@ -82,9 +82,14 @@ void renderForecast() {
 }
 
 // ---------- GRAPH: текущее окно и продолжение линии ----------
+struct Curve { int used; long reset, len, eta; float rate; int proj; const int8_t* v; int n; };
+Curve mainCurve() { return {sessionUsed, sessionReset, win, etaAt, rate, proj, sparkV, sparkN}; }
+Curve gptCurve()  { return {100 - gLeft, gReset, gWin, gEta, gRate, gProj, gSpark, gSparkN}; }
+
 void renderGraph() {
-  header("THIS WINDOW");
   const int X = 26, Y = 24, W = 206, H = 82;
+  int mode = gptOn && gLeft >= 0 ? cfgGraphSvc : 0;      // 0 главный сервис, 1 ChatGPT, 2 оба
+  header(mode == 2 ? "BOTH WINDOWS" : mode == 1 ? "CHATGPT WINDOW" : "THIS WINDOW");
   cv.setFont(&fonts::Font0);
   cv.setTextColor(C_DIM);
   cv.setTextDatum(middle_right);
@@ -93,45 +98,68 @@ void renderGraph() {
     cv.drawFastHLine(X, y, W, C_TRACK);
     cv.drawString(String(v), X - 4, y);
   }
-  auto px = [&](float i) { return X + (int)(W * i / 60.f); };
-  auto py = [&](float left) { return Y + H - (int)(H * constrain(left, 0.f, 100.f) / 100.f); };
-  uint32_t col = levelColor(100 - sessionUsed);
-  int pi = -1;
-  for (int i = 0; i < sparkN; i++) {
-    if (sparkV[i] < 0) continue;
-    if (pi >= 0) {
-      int x0 = px(pi), x1 = px(i), y0 = py(100 - sparkV[pi]), y1 = py(100 - sparkV[i]);
-      for (int x = x0; x <= x1; x++) {
-        int y = x1 > x0 ? y0 + (y1 - y0) * (x - x0) / (x1 - x0) : y1;
-        cv.drawFastVLine(x, y, Y + H - y, mix(C_BG, col, 0.22f));
-      }
-      cv.drawWideLine(x0, y0, x1, y1, 1.2f, col);
+  Curve c[2] = {mode == 1 ? gptCurve() : mainCurve(), gptCurve()};
+  int n = mode == 2 ? 2 : 1;
+  long now = nowSec(), t0 = 0, t1 = 0;
+  for (int pass = 0; pass < 2 && !t1; pass++)            // общая ось времени; недельное окно берём, только если других нет
+    for (int k = 0; k < n; k++) {
+      if (c[k].reset <= now || (!pass && n == 2 && c[k].len > 86400)) continue;
+      t0 = t1 ? min(t0, c[k].reset - c[k].len) : c[k].reset - c[k].len;
+      t1 = max(t1, c[k].reset);
     }
-    pi = i;
-  }
-  long left = sessLeftSec();
-  if (left) {
-    float cur = 60.f * (1 - left / (float)win);
-    int cx = px(cur), cy = py(100 - sessionUsed);
-    if (rate >= 0) {
-      float ei = etaAt > nowSec() ? 60.f * (1 - (sessionReset - etaAt) / (float)win) : 60.f;
-      float el = etaAt > nowSec() ? 0 : 100 - proj;
-      int ex = px(ei), ey = py(el);
-      for (int k = 0; k < 40; k++) {              // бегущий пунктир
-        if ((k + frame / 6) % 3) continue;
-        float t = k / 40.f;
-        cv.fillCircle(cx + (ex - cx) * t, cy + (ey - cy) * t, 1, C_TEXT);
+  auto px = [&](double t) { return X + (int)(W * constrain((float)((t - t0) / max(1L, t1 - t0)), 0.f, 1.f)); };
+  auto py = [&](float left) { return Y + H - (int)(H * constrain(left, 0.f, 100.f) / 100.f); };
+  for (int k = 0; k < n; k++) {
+    const Curve& s = c[k];
+    if (s.reset <= now) continue;
+    uint32_t col = n == 1 ? levelColor(100 - s.used) : k ? C_BLUE : C_ACCENT;
+    long start = s.reset - s.len;
+    auto at = [&](float slot) { return start + s.len * (double)slot / 60; };   // float теряет точность на секундах Unix
+    int pi = -1;
+    for (int i = 0; i < s.n; i++) {
+      if (s.v[i] < 0 || start + s.len * i / 60 < t0) continue;
+      if (pi >= 0) {
+        int x0 = px(at(pi)), x1 = px(at(i)), y0 = py(100 - s.v[pi]), y1 = py(100 - s.v[i]);
+        if (n == 1) for (int x = x0; x <= x1; x++) {
+          int y = x1 > x0 ? y0 + (y1 - y0) * (x - x0) / (x1 - x0) : y1;
+          cv.drawFastVLine(x, y, Y + H - y, mix(C_BG, col, 0.22f));
+        }
+        cv.drawWideLine(x0, y0, x1, y1, 1.2f, col);
+      }
+      pi = i;
+    }
+    int cx = px(now), cy = py(100 - s.used);
+    if (s.rate >= 0) {
+      bool out = s.eta > now;
+      int ex = px(out ? s.eta : s.reset), ey = py(out ? 0 : 100 - s.proj);
+      for (int d = 0; d < 40; d++) {              // бегущий пунктир
+        if ((d + frame / 6) % 3) continue;
+        float t = d / 40.f;
+        cv.fillCircle(cx + (ex - cx) * t, cy + (ey - cy) * t, 1, n == 1 ? C_TEXT : col);
       }
     }
     cv.fillCircle(cx, cy, 4, C_BG);
     cv.fillCircle(cx, cy, 3, col);
+  }
+  if (t1) {
+    auto when = [&](long t) { return t1 - t0 > 86400 ? dayStr(t) : clockStr(t); };
     cv.setTextColor(C_DIM);
     cv.setTextDatum(middle_left);
-    cv.drawString(whenStr(sessionReset - win), X, Y + H + 7);
+    cv.drawString(when(t0), X, Y + H + 7);
     cv.setTextDatum(middle_right);
-    cv.drawString(whenStr(sessionReset), X + W, Y + H + 7);
+    cv.drawString(when(t1), X + W, Y + H + 7);
   }
-  footer(String(100 - sessionUsed) + "% left, reset in " + (left ? hm(left) : String("--:--")), C_TEXT);
+  if (n == 2 && !err.length()) {                         // подписи в цвет линий
+    auto rest = [&](long r) { return r > now ? hm(r - now) : String("--:--"); };
+    cv.setTextDatum(middle_left);
+    cv.setTextColor(C_ACCENT);
+    cv.drawString("CLAUDE " + String(100 - sessionUsed) + "% " + rest(sessionReset), 8, 126);
+    cv.setTextColor(C_BLUE);
+    cv.drawString("CHATGPT " + String(gLeft) + "% " + rest(gReset), 122, 126);
+    return;
+  }
+  long left = max(0L, c[0].reset - now);
+  footer(String(100 - c[0].used) + "% left, reset in " + (left ? hm(left) : String("--:--")), C_TEXT);
 }
 
 // ---------- PIP ----------
@@ -140,9 +168,13 @@ bool partying() { return clSt == CL_DONE && doneAt && millis() - doneAt < cfgPar
 void renderPip() {
   cv.fillScreen(C_BG);
   drawBattery(234, 5);
-  float left = shownLeft, ch = left / 100;
-  long rest = sessLeftSec();
-  bool lost = offlineSince && err.length() > 0, empty = sessionUsed >= 100, party = partying();
+  int mode = gptOn ? cfgPipSvc : 0;              // чей лимит показывает Пип: 0 главный сервис, 1 ChatGPT, 2 оба
+  bool gpt = mode == 1, gKnown = gLeft >= 0;
+  // щёки: при двух лимитах берём тот, которого осталось меньше
+  float left = gpt ? (gKnown ? gLeft : 50) : mode == 2 && gKnown ? min(shownLeft, (float)gLeft) : shownLeft, ch = left / 100;
+  long until = gpt || (mode == 2 && gKnown && gLeft < 100 - sessionUsed) ? gReset : sessionReset;
+  long rest = gpt ? max(0L, gReset - nowSec()) : sessLeftSec();
+  bool lost = offlineSince && err.length() > 0, empty = gpt || mode == 2 ? left < 0.5f : sessionUsed >= 100, party = partying();
   long sec = clSec + (millis() - clAt) / 1000;
   char t[12];
   snprintf(t, sizeof(t), "%ld:%02ld", sec / 60, sec % 60);
@@ -160,7 +192,7 @@ void renderPip() {
     line = L("В фоне ", "Background ") + String(t);
   } else {                                       // после «готово» и без дела Пип спит; без лимита — с пустыми щеками
     drawScene(PS_REST, empty ? 0 : ch, empty);
-    line = empty ? L("Сплю до ", "Asleep till ") + whenStr(sessionReset) : left <= 20 && (frame / 240) % 2 ? L("Щёки худеют", "Getting thin") : L("Отдыхаю", "Resting");
+    line = empty ? L("Сплю до ", "Asleep till ") + (until > nowSec() + 86400 ? dayStr(until) : clockStr(until)) : left <= 20 && (frame / 240) % 2 ? L("Щёки худеют", "Getting thin") : L("Отдыхаю", "Resting");
   }
   cv.setTextSize(1);
   cv.fillRoundRect(130, 22, 106, 24, 8, C_TRACK);
@@ -169,10 +201,32 @@ void renderPip() {
   cv.setTextDatum(middle_center);
   cv.setTextColor(C_TEXT);
   cv.drawString(line, 183, 34);
+  if (mode == 2) {                               // оба: две строки вместо одной крупной цифры
+    for (int i = 0; i < 2; i++) {
+      int y = 54 + i * 34, v = i ? gLeft : (int)roundf(shownLeft);
+      long r = i ? gReset - nowSec() : sessLeftSec();
+      const String& bad = i ? gErr : err;
+      cv.setFont(&FONT_SM);
+      cv.setTextDatum(middle_left);
+      cv.setTextColor(C_TEXT);
+      cv.drawString(i ? "ChatGPT" : "Claude", 134, y + 4);
+      cv.setTextColor(!lost && bad.length() ? C_RED : C_DIM);
+      cv.drawString(!lost && bad.length() ? fitLine(bad, 102) : r > 0 ? hm(r) : String("--:--"), 134, y + 18);
+      cv.setFont(&fonts::FreeSansBold12pt7b);
+      cv.setTextDatum(middle_right);
+      cv.setTextColor(v < 0 ? C_DIM : levelColor(v));
+      if (!bad.length() || v >= 0) cv.drawString(v < 0 ? String("--") : String(v) + "%", 236, y + 5);
+    }
+    cv.setFont(&FONT_SM);
+    cv.setTextDatum(middle_left);
+    cv.setTextColor(C_DIM);
+    cv.drawString(L("нед. ", "wk ") + String((int)roundf(shownWeek)) + "% / " + (gWeek < 0 ? String("--") : String(gWeek) + "%"), 134, 125);
+    return;
+  }
   cv.setFont(&fonts::FreeSansBold24pt7b);
   cv.setTextDatum(middle_left);
-  cv.setTextColor(levelColor(left));
-  String num = String((int)roundf(left));
+  cv.setTextColor(gpt && !gKnown ? C_DIM : levelColor(left));
+  String num = gpt && !gKnown ? String("--") : String((int)roundf(left));
   cv.drawString(num, 131, 73);
   int w = cv.textWidth(num);
   cv.setFont(&fonts::FreeSansBold12pt7b);
@@ -181,9 +235,15 @@ void renderPip() {
   cv.setTextColor(C_TEXT);
   cv.drawString(L("сброс ", "reset ") + (rest ? hm(rest) : String("--:--")), 134, 105);
   // компьютер на связи, но лимиты не обновились: состояние Claude показываем, а причину пишем снизу
-  bool trouble = !lost && err.length() > 0;
+  const String& bad = gpt ? gErr : err;
+  bool trouble = !lost && bad.length() > 0;
+  if (gpt && !trouble) {                         // не Claude: подписываем вместо недели
+    cv.setTextColor(C_DIM);
+    cv.drawString("ChatGPT", 134, 121);
+    return;
+  }
   cv.setTextColor(trouble ? C_RED : C_DIM);
-  cv.drawString(trouble ? fitLine(err, 102) : L("неделя ", "week ") + String((int)roundf(shownWeek)) + "%", 134, 121);
+  cv.drawString(trouble ? fitLine(bad, 102) : L("неделя ", "week ") + String((int)roundf(shownWeek)) + "%", 134, 121);
 }
 
 // ---------- PC: нагрузка компьютера ----------

@@ -295,6 +295,25 @@ class TestChatGpt(unittest.TestCase):
             if second:
                 self.assertEqual((u["gpt"]["left"], u["gpt"]["week_left"], u["gpt"]["reset"], u["gpt"]["ok"]), (40, 95, NOW + 1800, True))
 
+    def test_choice_for_pip_and_charts(self):
+        m, _ = self.make("both")
+        self.addCleanup(m.settings.update, {"pip_svc": "both", "graph_svc": "both"})
+        t = NOW - 300
+        m.key_source.next = cur(10, NOW + 3600, ts=t)
+        m.poll_once()
+        self.feed(m, cur(60, NOW + 1800, ts=t))
+        g = m.usage()["gpt"]
+        self.assertEqual((g["spark"][-1] if g["spark"][-1] >= 0 else g["spark"][-2], g["rate"], g["proj"]), (60, -1, -1))
+        self.assertNotIn("spark", m.phone()["gpt"])
+        own, gpt = m.history, m.gpt.history
+        at = lambda svc=None: m.history_of(svc)
+        for v, n, main in (("claude", 0, own), ("chatgpt", 1, gpt), ("both", 2, own)):
+            m.settings.update({"pip_svc": v, "graph_svc": v})
+            c = m.usage()["cfg"]
+            self.assertEqual((c["pips"], c["graphs"], at(), at("chatgpt")), (n, n, main, gpt), v)
+        m.settings.update({"show": "claude", "graph_svc": "chatgpt"})        # один сервис: выбор не действует
+        self.assertEqual((at(), at("chatgpt")), (own, own))
+
     def test_own_history_and_alerts(self):
         m, said = self.make("both")
         a = NOW - 5000

@@ -78,7 +78,7 @@ They come from [Codex](https://learn.chatgpt.com/docs/app-server.md), the offici
 2. In the dashboard open Settings → "Whose limits to show" and choose "ChatGPT only" or "Claude and ChatGPT".
 3. Press "Sign in to ChatGPT" and sign in in your browser.
 
-LimitStick asks Codex for percentages and reset times every two minutes. Codex keeps the sign-in, LimitStick never reads it. When both are shown, the main screens stay with Claude, and ChatGPT gets its own stick screen and its own card in the dashboard and on the phone. Regular chat messages may not count towards this limit. Signals and tokens by project work with Claude Code only.
+LimitStick asks Codex for percentages and reset times every two minutes. Codex keeps the sign-in, LimitStick never reads it. When both are shown, the main screens stay with Claude, and ChatGPT gets its own stick screen and its own card in the dashboard and on the phone. Whose limit Pip and the charts show is a separate choice: Claude, ChatGPT or both. Regular chat messages may not count towards this limit. Signals and tokens by project work with Claude Code only.
 
 ## Signals and data
 

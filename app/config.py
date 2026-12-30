@@ -28,6 +28,8 @@ SCHEMA = {
     "lang":          ("ru",   ("ru", "en")),
     "source":        ("auto", ("auto", "key", "claude_code")),
     "show":          ("claude", ("claude", "chatgpt", "both")),   # чьи лимиты показывать
+    "pip_svc":       ("both", ("claude", "chatgpt", "both")),     # когда показываем оба: чей лимит у Пипа
+    "graph_svc":     ("both", ("claude", "chatgpt", "both")),     # и на графиках
     "notify":        (True,   bool),
     "warn1":         (20,     (5, 90)),
     "warn2":         (10,     (1, 50)),
@@ -69,7 +71,7 @@ for _ev, _sound, _repeat in (("wait", "double", 10), ("done", "melody", 0), ("li
         _ev + "_night":  (False,   bool),         # звучать и в тихие часы
     })
 # это можно менять кнопками стика; ключ и источник данных по сети не меняются
-STICK_KEYS = {"show", "bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "pip_set", "party_sec", "stop_when_here", "lang"} | {
+STICK_KEYS = {"show", "pip_svc", "graph_svc", "bright", "dim_after", "motion_wake", "sound", "volume", "offline", "screens", "pc_items", "pc_awake", "pip_set", "party_sec", "stop_when_here", "lang"} | {
     k for k in SCHEMA if k.split("_")[0] in ("wait", "done", "limit", "uac", "bg")}
 
 # это видно и меняется с телефона

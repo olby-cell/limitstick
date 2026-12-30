@@ -479,6 +479,9 @@ function header(){
   cls($("status"),k);put($("status").firstChild,s);
   const r=$("refresh");if(!r.firstChild)r.append(...ico("refresh"));if(r.title!==L.refresh){r.title=L.refresh;r.setAttribute("aria-label",L.refresh)}
 }
+// Чей лимит у Пипа в щеках: при выборе «оба» тот, которого осталось меньше
+function pipLeft(){if(!D)return null;const a=D.session_left,b=D.gpt?D.gpt.left:null,w=D.gpt?D.pip_svc:"claude";
+  return w==="chatgpt"&&b!=null?b:w==="both"&&a!=null&&b!=null?Math.min(a,b):a}
 function draw(){
   if(hasUI()&&T[UI.lang()]!==L)setLang(UI.lang());      // язык сменили на вкладке настроек
   show($("demo"),!!(D&&D.demo));header();notice();
@@ -494,7 +497,7 @@ function draw(){
   }else if(D)text=L.unknown;
   else if(conn==="loading")st="idle";
   put($("claude"),text);put($("timer"),sub);
-  if(pip)try{pip.state(st);if(pip.level&&D&&D.session_left!=null)pip.level(D.session_left/100)}catch(e){dropPip()}
+  if(pip)try{pip.state(st);const left=pipLeft();if(pip.level&&left!=null)pip.level(left/100)}catch(e){dropPip()}
   rows(ok);
   if(!D){for(const i of["session","week","gsession","gweek","gnote"])show($(i),false);return}
   const stale=!ok||!!D.stale||aged(),eta=D.eta,fast=!stale&&D.session_left>0&&eta>t&&eta<D.session_reset;

@@ -103,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {**self.monitor.live(), "hooks": claude.connected(),
                                     "paired": bool(self.monitor.approvals.key) and claude.connected(True)})
         if url.path == "/api/history":
-            return self._send(200, (self.monitor.gpt if q.get("svc") == "chatgpt" and self.settings["show"] == "both" else self.monitor.main).history.series(phone_page.RANGES.get(q.get("range"), 86400)))
+            return self._send(200, self.monitor.history_of(q.get("svc")).series(phone_page.RANGES.get(q.get("range"), 86400)))
         if url.path == "/api/insights":
             return self._send(200, self.monitor.insights())
         if url.path == "/api/projects":
